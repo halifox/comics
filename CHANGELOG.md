@@ -1,5 +1,40 @@
 # Changelog
 
+## [1.4.0](https://github.com/halifox/comics/compare/v1.3.0...v1.4.0) (2026-12-07)
+
+
+### Features
+
+* **browse:** preserve comic selection across fold postures ([8d3e951](https://github.com/halifox/comics/commit/8d3e951adbd7cfb438215d0e37a4faee9cf75743))
+* **browse:** 按列表实际宽度排列漫画卡片 ([75c6da5](https://github.com/halifox/comics/commit/75c6da59e7e01f01f72e360a3b6e754078933e1d))
+* **comic:** carry strip themes through chapter navigation ([363fb19](https://github.com/halifox/comics/commit/363fb19ab7e1751a4658960f4414da866eb23a4a))
+* **detail:** 为半折屏的漫画简介留出空间 ([9068cb2](https://github.com/halifox/comics/commit/9068cb2a2affba8d92b6b28aa7c2bd12ade49ca5))
+* **discovery:** adapt home recommendations to Duo panes ([fb325dc](https://github.com/halifox/comics/commit/fb325dc22f30d7f9a9d018e64fe3806bdc3cc1ad))
+* **reader:** display long chapters in a continuous single pane ([bda3a8f](https://github.com/halifox/comics/commit/bda3a8f07de3b7ff4d0129ed6bcaccf72660615d))
+* **reader:** fill the screen and overlay controls on center tap ([8a96420](https://github.com/halifox/comics/commit/8a96420130d37f6f10f3aabb0e50023467318a07))
+* **reader:** show iPhone Duo page spreads ([90696cf](https://github.com/halifox/comics/commit/90696cf737032f818167bf954dccbeda3e75f4ac))
+* support iPhone Duo layouts and Marionette debugging ([a21b55c](https://github.com/halifox/comics/commit/a21b55c788953430bf8baef20c1432a1df8d2730))
+
+
+### Bug Fixes
+
+* **browse:** keep cover captions legible over light artwork ([4b028eb](https://github.com/halifox/comics/commit/4b028eba9e5f3921d85e6a2cfcd624bdb50adda2))
+* **browse:** let short panes scroll through content states ([5d11e5c](https://github.com/halifox/comics/commit/5d11e5c24920c3737b64935771da8e8430b34838))
+* **browse:** 支持外屏详情侧滑返回并验证书架选书 ([8fe35e0](https://github.com/halifox/comics/commit/8fe35e0dc925396eb78410588c335e8ec6c3b1ed))
+* **ci:** use conventional Dependabot commit messages ([6f4f440](https://github.com/halifox/comics/commit/6f4f44079dc85abeb01818b50f1d4e53ae6b635f))
+* **ci:** use conventional Dependabot commit messages ([738f9f0](https://github.com/halifox/comics/commit/738f9f0703fc345e3e857b0d543340c210d6db25))
+* **deps:** bump cached_network_image from 4.0.7 to 4.1.1 ([5979e71](https://github.com/halifox/comics/commit/5979e7166a249717e94971bb32023322ff74f0d7))
+* **deps:** bump cached_network_image from 4.0.7 to 4.1.1 ([1c449e0](https://github.com/halifox/comics/commit/1c449e0c07f486f57c14eb84edc05e8e25f79c0d))
+* **navigation:** 选中漫画时为详情操作让出标签栏空间 ([1a358df](https://github.com/halifox/comics/commit/1a358dfa2849d2ad0c3304f49cabdd6a2f9fb1d8))
+* **reader:** inset floating menu buttons inside the active pane ([b079aa1](https://github.com/halifox/comics/commit/b079aa1f2f11c1ba178d030d1aea4382146a3a3c))
+* **reader:** lower the menu and give labels a contrasting background ([047174e](https://github.com/halifox/comics/commit/047174ef2a84f996f4412eda4d4bf0474e542742))
+* **reader:** preserve fold position and spread paging locks ([fa450d0](https://github.com/halifox/comics/commit/fa450d034189bb5261f02477cc246b52f0dc40fd))
+
+
+### Performance Improvements
+
+* **reader:** reuse chapter image order across rebuilds ([44db2ee](https://github.com/halifox/comics/commit/44db2eebb1a98d95c334041f6d01fa4c34f9bdc6))
+
 ## [1.3.0](https://github.com/halifox/comics/compare/v1.2.0...v1.3.0) (2026-10-15)
 
 
