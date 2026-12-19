@@ -577,18 +577,18 @@ packages:
     dependency: "direct main"
     description:
       name: marionette_flutter
-      sha256: f74b192ddd7e486b026203caa35b5a5d0c515de023e73958ba2035531c0a62bf
+      sha256: e47659c461f683efebc7cac75159924314604c3bc9067c985751ab61d7300215
       url: "https://pub.dev"
     source: hosted
-    version: "0.7.0"
+    version: "1.0.0"
   marionette_logging:
     dependency: "direct main"
     description:
       name: marionette_logging
-      sha256: c590377f8badee6eb4c161293e99b8568610b3f151ed3fe1d4b8da58e564e282
+      sha256: fd67175c22631c693c30ee206ada7e22849da88f645dbcfd81ec0bb2c0e7ca86
       url: "https://pub.dev"
     source: hosted
-    version: "0.7.0"
+    version: "1.0.0"
   matcher:
     dependency: transitive
     description:
