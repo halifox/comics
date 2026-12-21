@@ -1,4 +1,7 @@
+import 'package:comics/shared/presentation/widgets/page_toolbar_layout.dart';
+import 'package:comics/shared/presentation/widgets/pane_grid.dart';
 import 'package:comics/shared/presentation/hooks/glass_large_title_hook.dart';
+import 'package:comics/shared/presentation/widgets/page_choice_button.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
@@ -10,6 +13,7 @@ class ReaderSettingsPage extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final toolbar = PageToolbarLayout.of(context);
     final settings = ref.watch(readerSettingsProvider);
     final titleController = useGlassLargeTitleController();
     final background = settings.background;
@@ -22,6 +26,8 @@ class ReaderSettingsPage extends HookConsumerWidget {
         statusBarStyle: GlassStatusBarStyle.auto,
         background: ColoredBox(color: background.color),
         appBar: GlassAppBar(
+          toolbarHeight: toolbar.height,
+          padding: toolbar.padding,
           title: const Text(
             '阅读设置',
             style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
@@ -30,28 +36,28 @@ class ReaderSettingsPage extends HookConsumerWidget {
           largeTitleController: titleController,
           leading: GlassIconButton(
             icon: const Icon(CupertinoIcons.chevron_back),
+            semanticLabel: '返回',
             onPressed: () => Navigator.of(context).pop(),
           ),
         ),
-        body: CustomScrollView(
+        body: PaneScrollView(
+          maxContentWidth: 680,
           controller: titleController.scrollController,
-          physics: const AlwaysScrollableScrollPhysics(
-            parent: BouncingScrollPhysics(),
-          ),
           slivers: [
-            GlassLargeTitle(
+            PageLargeTitle(
               text: '阅读设置',
               controller: titleController,
               padding: EdgeInsets.fromLTRB(
-                24,
-                MediaQuery.paddingOf(context).top + 56,
-                24,
+                8,
+                MediaQuery.paddingOf(context).top + 56 + toolbar.extraHeight,
+                8,
                 16,
               ),
             ),
             SliverToBoxAdapter(
               child: GlassGroupedSection(
-                margin: const EdgeInsets.symmetric(horizontal: 16),
+                margin: EdgeInsets.zero,
+                surfaceStyle: GlassSurfaceStyle.glass,
                 children: [
                   GlassListTile(
                     leading: const Icon(CupertinoIcons.rectangle_split_3x1),
@@ -89,7 +95,9 @@ class ReaderSettingsPage extends HookConsumerWidget {
 
 class ReaderModeSelector extends StatelessWidget {
   const ReaderModeSelector({
-    required this.value, required this.onChanged, super.key,
+    required this.value,
+    required this.onChanged,
+    super.key,
   });
 
   final ReaderMode value;
@@ -97,29 +105,23 @@ class ReaderModeSelector extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GlassMenu(
+    return PageChoiceButton.text(
       trigger: CompactDropdownLabel(label: value.label),
+      label: '阅读模式',
       menuWidth: 210,
-      menuAlignment: GlassMenuAlignment.topRight,
-      autoAdjustToScreen: true,
-      items: [
-        for (final option in ReaderMode.values)
-          GlassMenuItem(
-            title: option.label,
-            isSelected: value == option,
-            trailing: value == option
-                ? const Icon(CupertinoIcons.checkmark, size: 18)
-                : null,
-            onTap: () => onChanged(option),
-          ),
-      ],
+      options: ReaderMode.values,
+      selected: value,
+      optionLabel: (option) => option.label,
+      onSelected: onChanged,
     );
   }
 }
 
 class ReaderBackgroundSelector extends StatelessWidget {
   const ReaderBackgroundSelector({
-    required this.value, required this.onChanged, super.key,
+    required this.value,
+    required this.onChanged,
+    super.key,
   });
 
   final ReaderBackground value;
@@ -127,33 +129,25 @@ class ReaderBackgroundSelector extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GlassMenu(
+    return PageChoiceButton.text(
       trigger: CompactDropdownLabel(label: value.label),
+      label: '阅读背景',
       menuWidth: 210,
-      menuAlignment: GlassMenuAlignment.topRight,
-      autoAdjustToScreen: true,
-      items: [
-        for (final option in ReaderBackground.values)
-          GlassMenuItem(
-            title: option.label,
-            icon: Container(
-              width: 20,
-              height: 20,
-              decoration: BoxDecoration(
-                color: option.color,
-                shape: BoxShape.circle,
-                border: Border.all(
-                  color: CupertinoColors.separator.resolveFrom(context),
-                ),
-              ),
-            ),
-            isSelected: value == option,
-            trailing: value == option
-                ? const Icon(CupertinoIcons.checkmark, size: 18)
-                : null,
-            onTap: () => onChanged(option),
+      options: ReaderBackground.values,
+      selected: value,
+      optionLabel: (option) => option.label,
+      optionIcon: (option) => Container(
+        width: 20,
+        height: 20,
+        decoration: BoxDecoration(
+          color: option.color,
+          shape: BoxShape.circle,
+          border: Border.all(
+            color: CupertinoColors.separator.resolveFrom(context),
           ),
-      ],
+        ),
+      ),
+      onSelected: onChanged,
     );
   }
 }

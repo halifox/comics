@@ -1,11 +1,13 @@
 import 'package:comics/copy_manga/copy_manga_api.dart';
 import 'package:comics/copy_manga/copy_manga_dto.dart';
-import 'package:comics/features/comic/presentation/comic_list_detail_page.dart';
+import 'package:comics/features/comic/presentation/comic_detail_page.dart';
 import 'package:comics/features/comic/presentation/comic_author_names.dart';
 import 'package:comics/features/discovery/presentation/home_feed_widgets.dart';
 import 'package:comics/shared/presentation/hooks/glass_large_title_hook.dart';
 import 'package:comics/shared/presentation/widgets/ambient_glow_background.dart';
 import 'package:comics/shared/presentation/widgets/cupertino_paging_sliver_view.dart';
+import 'package:comics/shared/presentation/widgets/page_choice_button.dart';
+import 'package:comics/shared/presentation/widgets/page_toolbar_layout.dart';
 import 'package:comics/shared/presentation/widgets/pane_grid.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
@@ -63,17 +65,14 @@ class ComicSearchResultsNotifier extends AsyncNotifier<PagePagingData<ComicDto>>
   }
 }
 
-class SearchResultsPage extends ComicListDetailPage {
+class SearchResultsPage extends HookConsumerWidget {
   const SearchResultsPage({required this.query, super.key});
 
   final String query;
 
   @override
-  Widget buildList(
-    BuildContext context,
-    WidgetRef ref,
-    ValueChanged<ComicSelection> select,
-  ) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final toolbar = PageToolbarLayout.of(context);
     final queryType = useState(ComicSearchField.all);
     final titleController = useGlassLargeTitleController();
     final provider = comicSearchResultsProvider((
@@ -85,8 +84,12 @@ class SearchResultsPage extends ComicListDetailPage {
       statusBarStyle: GlassStatusBarStyle.auto,
       background: const AmbientGlowBackground(),
       appBar: GlassAppBar(
+        toolbarHeight: toolbar.height,
+        padding: toolbar.padding,
         title: Text(
-          '搜索结果',
+          query,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
           style: TextStyle(
             fontSize: 20,
             fontWeight: FontWeight.bold,
@@ -97,35 +100,29 @@ class SearchResultsPage extends ComicListDetailPage {
         largeTitleController: titleController,
         leading: GlassIconButton(
           icon: const Icon(CupertinoIcons.chevron_back),
+          semanticLabel: '返回',
           onPressed: () => Navigator.of(context).pop(),
         ),
         actions: [
-          GlassPullDownButton(
-            icon: const Icon(CupertinoIcons.line_horizontal_3_decrease),
+          PageChoiceButton(
+            icon: CupertinoIcons.line_horizontal_3_decrease,
+            label: '筛选',
             menuWidth: 200,
-            menuAlignment: GlassMenuAlignment.topRight,
-            items: [
-              for (final option in ComicSearchField.values)
-                GlassMenuItem(
-                  title: option.label,
-                  isSelected: queryType.value == option,
-                  trailing: queryType.value == option
-                      ? const Icon(CupertinoIcons.checkmark, size: 18)
-                      : null,
-                  onTap: () => queryType.value = option,
-                ),
-            ],
+            options: ComicSearchField.values,
+            selected: queryType.value,
+            optionLabel: (option) => option.label,
+            onSelected: (option) => queryType.value = option,
           ),
         ],
       ),
       body: PaneScrollView(
         controller: titleController.scrollController,
         slivers: [
-          GlassLargeTitle(
+          PageLargeTitle(
             text: query,
             controller: titleController,
             padding: EdgeInsets.only(
-              top: MediaQuery.paddingOf(context).top + 44,
+              top: MediaQuery.paddingOf(context).top + 44 + toolbar.extraHeight,
               bottom: 8,
             ),
           ),
@@ -146,9 +143,8 @@ class SearchResultsPage extends ComicListDetailPage {
                 padding: const EdgeInsets.only(top: 16, bottom: 32),
                 sliver: SliverGrid.builder(
                   itemCount: widgetCount,
-                  gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                    maxCrossAxisExtent: 230,
-                    crossAxisSpacing: PaneGrid.columnSpacing,
+                  gridDelegate: PaneGrid.grid(
+                    context,
                     mainAxisSpacing: 20,
                     childAspectRatio: .61,
                   ),
@@ -163,11 +159,12 @@ class SearchResultsPage extends ComicListDetailPage {
                       name: comic.name,
                       author: comicAuthorNames(authors: comic.authors),
                       onTap: (heroTag) {
-                        select((
+                        openComicDetails(
+                          context,
                           heroTag: heroTag,
                           comicId: comic.pathWord,
                           cover: comic.cover,
-                        ));
+                        );
                       },
                     );
                   },

@@ -1,8 +1,9 @@
-import 'package:comics/features/comic/presentation/comic_list_detail_page.dart';
+import 'package:comics/features/comic/presentation/comic_detail_page.dart';
 import 'package:comics/features/discovery/presentation/home_feed_widgets.dart';
 import 'package:comics/features/library/data/library_database.dart';
 import 'package:comics/shared/presentation/hooks/glass_large_title_hook.dart';
 import 'package:comics/shared/presentation/widgets/ambient_glow_background.dart';
+import 'package:comics/shared/presentation/widgets/page_toolbar_layout.dart';
 import 'package:comics/shared/presentation/widgets/pane_grid.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -14,15 +15,12 @@ final favoriteComicsProvider = StreamProvider((ref) {
   return ref.watch(libraryDatabaseProvider).watchFavoriteComics();
 });
 
-class ComicLibraryPage extends ComicListDetailPage {
+class ComicLibraryPage extends HookConsumerWidget {
   const ComicLibraryPage({super.key});
 
   @override
-  Widget buildList(
-    BuildContext context,
-    WidgetRef ref,
-    ValueChanged<ComicSelection> select,
-  ) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final toolbar = PageToolbarLayout.of(context);
     final titleController = useGlassLargeTitleController();
     return GlassScaffold(
       edgeToEdge: true,
@@ -35,9 +33,15 @@ class ComicLibraryPage extends ComicListDetailPage {
       bottomEdgeFadeExtent: 64,
       headerScrollController: titleController.scrollController,
       header: GlassAppBar(
+        toolbarHeight: toolbar.height,
+        padding: toolbar.padding,
+        title: const Text('书架'),
+        centerTitle: false,
+        largeTitleController: titleController,
         actions: [
           GlassIconButton(
             icon: const Icon(CupertinoIcons.clock),
+            semanticLabel: '阅读历史',
             onPressed: () {
               Navigator.of(context).push(
                 CupertinoPageRoute(builder: (_) => const ComicHistoryPage()),
@@ -50,7 +54,7 @@ class ComicLibraryPage extends ComicListDetailPage {
         controller: titleController.scrollController,
         key: const PageStorageKey('library-scroll'),
         slivers: [
-          GlassLargeTitle(
+          PageLargeTitle(
             text: '书架',
             controller: titleController,
             padding: EdgeInsets.only(
@@ -78,16 +82,17 @@ class ComicLibraryPage extends ComicListDetailPage {
                   }
 
                   return SliverPadding(
-                    padding: const EdgeInsets.only(bottom: 120),
+                    padding: EdgeInsets.only(
+                      bottom: PaneGrid.usesDesktopSidebar(context) ? 24 : 120,
+                    ),
                     sliver: SliverGrid.builder(
                       itemCount: comics.length,
-                      gridDelegate:
-                          const SliverGridDelegateWithMaxCrossAxisExtent(
-                            maxCrossAxisExtent: 230,
-                            childAspectRatio: 328 / 422.0,
-                            crossAxisSpacing: PaneGrid.columnSpacing,
-                            mainAxisSpacing: 12,
-                          ),
+                      gridDelegate: PaneGrid.grid(
+                        context,
+                        childAspectRatio: 328 / 422.0,
+
+                        mainAxisSpacing: 12,
+                      ),
                       itemBuilder: (context, index) {
                         final item = comics[index];
                         return ComicCoverCard(
@@ -95,11 +100,12 @@ class ComicLibraryPage extends ComicListDetailPage {
                           name: item.comic.name,
                           author: item.comic.author,
                           onTap: (heroTag) {
-                            select((
+                            openComicDetails(
+                              context,
                               heroTag: heroTag,
                               comicId: item.comic.pathWord,
                               cover: item.comic.cover,
-                            ));
+                            );
                           },
                         );
                       },

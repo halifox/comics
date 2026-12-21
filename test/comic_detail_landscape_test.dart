@@ -1,7 +1,7 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:comics/copy_manga/copy_manga.dart';
 import 'package:comics/features/comic/presentation/comic_chapter_list_page.dart';
 import 'package:comics/features/comic/presentation/comic_detail_page.dart';
-import 'package:comics/features/comic/presentation/comic_list_detail_page.dart';
 import 'package:comics/features/discovery/presentation/home_feed_widgets.dart';
 import 'package:comics/features/library/data/library_database.dart';
 import 'package:comics/features/library/presentation/comic_library_page.dart';
@@ -37,7 +37,7 @@ class ChapterListApi extends Fake implements CopyMangaApi {
 void main() {
   for (final brightness in Brightness.values) {
     testWidgets(
-      'bookshelf opens the selected comic beside its cover in $brightness',
+      'bookshelf opens an independent landscape detail page in $brightness',
       (tester) async {
         const book = ComicMetadata(
           pathWord: 'one',
@@ -49,6 +49,8 @@ void main() {
           platformBrightness: brightness,
           textScaler: const TextScaler.linear(1.6),
         );
+        final metrics = ValueNotifier(data);
+        addTearDown(metrics.dispose);
         SharedPreferences.setMockInitialValues({});
         final preferences = await SharedPreferences.getInstance();
         const group = (comicPathWord: 'one', groupPathWord: 'main');
@@ -121,34 +123,53 @@ void main() {
               comicLatestProgressProvider(
                 book.pathWord,
               ).overrideWith((ref) => Stream.value(progress)),
-              comicDetailToolbarIconColorProvider(
-                book.cover,
-              ).overrideWith((ref) async => null),
             ],
             child: CupertinoApp(
               theme: CupertinoThemeData(brightness: brightness),
-              builder: (context, child) =>
-                  MediaQuery(data: data, child: child!),
+              builder: (context, child) => ValueListenableBuilder(
+                valueListenable: metrics,
+                builder: (context, data, _) => MediaQuery(data: data, child: child!),
+              ),
               home: const ComicLibraryPage(),
             ),
           ),
         );
         await tester.pump();
         await tester.pump();
-        expect(tester.getTopLeft(find.byType(ComicCoverCard)).dx, 16);
-        expect(tester.getTopLeft(find.text('书架')).dx, 16);
+        final cover = find.byType(ComicCoverCard);
+        expect(tester.getTopLeft(cover).dx, greaterThanOrEqualTo(24));
+        final heroTag = tester
+            .widget<Hero>(
+              find.descendant(of: cover, matching: find.byType(Hero)),
+            )
+            .tag;
         await tester.tap(find.text(book.name));
         await tester.pump();
+        await tester.pump(const Duration(milliseconds: 150));
+        expect(find.byType(CupertinoPageTransition), findsWidgets);
+        await tester.pump(const Duration(milliseconds: 400));
         await tester.pump();
-        expect(find.text('山海简介'), findsOneWidget);
+        final detail = find.byType(ComicDetailPage);
+        expect(tester.getSize(detail), data.size);
+        expect(cover.hitTestable(), findsNothing);
+        final hero = find.byWidgetPredicate(
+          (widget) => widget is Hero && widget.tag == heroTag,
+        );
+        final poster = find.descendant(
+          of: hero,
+          matching: find.byType(CachedNetworkImage),
+        );
+        expect(tester.widget<CachedNetworkImage>(poster).fit, BoxFit.contain);
         expect(
-          tester.getTopLeft(find.text('山海简介')).dx,
-          tester.getRect(find.byType(ComicDetailPage)).left + 16,
+          tester.getRect(poster).right,
+          lessThanOrEqualTo(data.displayFeatures.last.bounds.left),
         );
         expect(
-          tester.getRect(find.byType(ComicDetailPage)).left,
-          greaterThan(tester.getRect(find.text('作者')).right),
+          tester.getRect(find.text('山海简介')).left,
+          greaterThan(data.displayFeatures.last.bounds.right),
         );
+        await Scrollable.ensureVisible(tester.element(find.text('继续上次阅读')));
+        await tester.pump();
         await tester.tap(find.text('继续上次阅读'));
         await tester.pump();
         await tester.pump(const Duration(seconds: 1));
@@ -183,98 +204,29 @@ void main() {
           await tester.pump();
           await tester.pump(const Duration(seconds: 1));
         }
+        await tester.binding.handlePopRoute();
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        final description = find.text('山海简介');
+        final coverPose = FoldTestPose.duoCover.data;
+        tester.view.physicalSize = coverPose.size;
+        metrics.value = coverPose;
+        await tester.pump();
+        await tester.pump();
+        expect(tester.getSize(detail), coverPose.size);
+        expect(tester.getRect(poster).bottom, lessThanOrEqualTo(tester.getRect(description).top));
+
+        tester.view.physicalSize = data.size;
+        metrics.value = data;
+        await tester.pump();
+        await tester.pump();
+        expect(tester.getRect(poster).right, lessThan(tester.getRect(description).left));
+        await tester.binding.handlePopRoute();
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        expect(cover.hitTestable(), findsOneWidget);
+        expect(find.byType(ComicDetailPage), findsNothing);
       },
     );
   }
-
-  testWidgets('selection and list position survive Duo posture changes', (
-    tester,
-  ) async {
-    final pose = ValueNotifier(FoldTestPose.duoCover);
-    tester.view.devicePixelRatio = 1;
-    tester.view.physicalSize = pose.value.data.size;
-    addTearDown(tester.view.reset);
-    addTearDown(pose.dispose);
-
-    Future<void> changePose(FoldTestPose next) async {
-      tester.view.physicalSize = next.data.size;
-      pose.value = next;
-      await tester.pumpAndSettle();
-    }
-
-    await tester.pumpWidget(
-      CupertinoApp(
-        builder: (context, child) => ValueListenableBuilder(
-          valueListenable: pose,
-          builder: (context, pose, _) =>
-              MediaQuery(data: pose.data, child: child!),
-        ),
-        home: FoldListDetailView<int>(
-          listBuilder: (context, select) => ListView.builder(
-            itemCount: 100,
-            itemExtent: 64,
-            itemBuilder: (context, index) => CupertinoButton(
-              onPressed: () => select(index),
-              child: Text('漫画 $index'),
-            ),
-          ),
-          detailBuilder: (context, index) => CupertinoButton(
-            onPressed: () => Navigator.of(context).push<void>(
-              CupertinoPageRoute(
-                builder: (_) => const CupertinoPageScaffold(
-                  child: Center(child: Text('阅读器')),
-                ),
-              ),
-            ),
-            child: Text('阅读 $index'),
-          ),
-        ),
-      ),
-    );
-    await tester.drag(find.byType(ListView), const Offset(0, -640));
-    await tester.pumpAndSettle();
-    final list = tester.state<ScrollableState>(find.byType(Scrollable));
-    final offset = list.position.pixels;
-    final index = (offset / 64).ceil() + 1;
-    await tester.tap(find.text('漫画 $index'));
-    await tester.pumpAndSettle();
-    expect(find.text('漫画 $index').hitTestable(), findsNothing);
-    expect(find.text('阅读 $index').hitTestable(), findsOneWidget);
-
-    for (final next in [
-      FoldTestPose.duoInnerLandscape,
-      FoldTestPose.duoHalfOpenedLandscape,
-      FoldTestPose.duoHalfOpenedPortrait,
-    ]) {
-      await changePose(next);
-      final first = tester.getRect(find.byType(ListView));
-      final second = tester.getRect(find.text('阅读 $index'));
-      if (next == FoldTestPose.duoHalfOpenedPortrait) {
-        expect(first.bottom, lessThan(second.top));
-      } else {
-        expect(first.right, lessThan(second.left));
-      }
-      expect(list.position.pixels, offset);
-    }
-
-    await tester.tap(find.text('漫画 ${index + 1}'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('阅读 ${index + 1}'));
-    await tester.pumpAndSettle();
-    expect(
-      tester.getSize(find.byType(CupertinoPageScaffold)),
-      pose.value.data.size,
-    );
-    await tester.binding.handlePopRoute();
-    await tester.pumpAndSettle();
-    expect(find.text('阅读 ${index + 1}').hitTestable(), findsOneWidget);
-
-    await changePose(FoldTestPose.duoCover);
-    expect(find.text('阅读 ${index + 1}').hitTestable(), findsOneWidget);
-    await tester.dragFrom(const Offset(2, 240), const Offset(300, 0));
-    await tester.pumpAndSettle();
-    expect(find.text('漫画 $index').hitTestable(), findsOneWidget);
-    expect(list.position.pixels, offset);
-    expect(find.text('阅读 ${index + 1}'), findsNothing);
-  });
 }

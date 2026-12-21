@@ -33,7 +33,7 @@ void main() {
   }
   SentryFlutter.init(
     (options) {
-      options.dsn = String.fromEnvironment('SENTRY_DSN');
+      options.dsn = const String.fromEnvironment('SENTRY_DSN');
       // Adds request headers and IP for users, for more info visit:
       // https://docs.sentry.io/platforms/dart/guides/flutter/data-management/data-collected/
       options.sendDefaultPii = true;
@@ -48,10 +48,24 @@ void main() {
       WidgetsFlutterBinding.ensureInitialized();
       await LiquidGlassWidgets.initialize();
       final sharedPreferences = await SharedPreferences.getInstance();
+      final usesMovablePanes =
+          defaultTargetPlatform == TargetPlatform.macOS ||
+          defaultTargetPlatform == TargetPlatform.iOS;
       runApp(
         SentryWidget(
           child: LiquidGlassWidgets.wrap(
             adaptiveQuality: true,
+            // The premium backdrop layer asserts when its offset changes
+            // when a resize or fold transition moves its drawing surface.
+            adaptiveConfig: usesMovablePanes
+                ? const GlassAdaptiveScopeConfig(
+                    maxQuality: GlassQuality.standard,
+                  )
+                : null,
+            theme: const GlassThemeData(
+              light: GlassThemeVariant(settings: GlassThemeSettings(blur: 10)),
+              dark: GlassThemeVariant(settings: GlassThemeSettings(blur: 12)),
+            ),
             child: ProviderScope(
               overrides: [
                 sharedPreferencesProvider.overrideWithValue(sharedPreferences),
@@ -94,6 +108,7 @@ class ComicsApp extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return CupertinoApp(
+      debugShowCheckedModeBanner: false,
       theme: AppTheme.system(),
       builder: (context, child) => GlassNavigationShell(child: child!),
       home: const MainNavigationPage(),

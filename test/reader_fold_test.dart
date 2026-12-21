@@ -51,6 +51,7 @@ Future<ProgressStore> openReader({
   required ValueNotifier<FoldTestPose> pose,
   required ReaderMode mode,
   bool isLong = false,
+  bool immersiveStrip = false,
   int initialPageIndex = 0,
 }) async {
   SharedPreferences.setMockInitialValues({
@@ -82,8 +83,26 @@ Future<ProgressStore> openReader({
       child: CupertinoApp(
         builder: (context, child) => ValueListenableBuilder(
           valueListenable: pose,
-          builder: (context, pose, _) =>
-              MediaQuery(data: pose.data, child: child!),
+          builder: (context, pose, _) {
+            final immersive =
+                immersiveStrip && pose == FoldTestPose.duoInnerLandscape;
+            return MediaQuery(
+              data: immersive
+                  ? pose.data.copyWith(displayFeatures: [])
+                  : pose.data,
+              child: immersive
+                  ? GlassVerticalBar(
+                      data: const GlassVerticalBarData(
+                        edge: GlassVerticalBarEdge.trailing,
+                        width: 84,
+                        top: 24,
+                        systemInset: false,
+                      ),
+                      child: child!,
+                    )
+                  : child!,
+            );
+          },
         ),
         home: ChapterReaderPage(
           comicId: 'book',
@@ -161,14 +180,14 @@ void main() {
     expect(store.pageIndices, [1]);
   });
 
-  testWidgets('open reader settings follow the active pane', (tester) async {
+  testWidgets('open reader settings follow the controls pane', (tester) async {
     final pose = ValueNotifier(FoldTestPose.duoHalfOpenedLandscape);
     await openReader(tester: tester, pose: pose, mode: ReaderMode.paged);
     await tester.tap(find.byIcon(CupertinoIcons.slider_horizontal_3));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 600));
     final settings = find.byType(ReaderSettingsPage);
-    expect(tester.getRect(settings).right, 455.5);
+    expect(tester.getRect(settings).left, 495.5);
 
     await changePose(
       tester: tester,
@@ -187,7 +206,39 @@ void main() {
       pose: pose,
       next: FoldTestPose.duoHalfOpenedLandscape,
     );
-    expect(tester.getRect(settings).right, 455.5);
+    expect(tester.getRect(settings).left, 495.5);
+  });
+
+  testWidgets('reader controls use the clear right strip in fullscreen', (
+    tester,
+  ) async {
+    final pose = ValueNotifier(FoldTestPose.duoInnerLandscape);
+    await openReader(
+      tester: tester,
+      pose: pose,
+      mode: ReaderMode.paged,
+      immersiveStrip: true,
+    );
+    final settings = find.ancestor(
+      of: find.byIcon(CupertinoIcons.slider_horizontal_3),
+      matching: find.byType(GlassIconButton),
+    );
+    final counter = find.ancestor(
+      of: find.text('1 / 5'),
+      matching: find.byType(ReaderMenuLabel),
+    );
+    final safeRight = pose.value.data.size.width - 24;
+    expect(tester.getRect(settings).right, safeRight);
+    expect(tester.getRect(counter).right, safeRight);
+
+    await changePose(
+      tester: tester,
+      pose: pose,
+      next: FoldTestPose.duoHalfOpenedLandscape,
+    );
+    final right = safeRight - pose.value.data.padding.right;
+    expect(tester.getRect(settings).right, right);
+    expect(tester.getRect(counter).right, right);
   });
 
   testWidgets('paging stays locked until both spread images are unzoomed', (
@@ -303,19 +354,10 @@ void main() {
       final back = buttonBounds(CupertinoIcons.chevron_back);
       final settings = buttonBounds(CupertinoIcons.slider_horizontal_3);
       expect(back.left, greaterThanOrEqualTo((reverse ? 495.5 : 0) + 16));
-      expect(settings.right, lessThanOrEqualTo((reverse ? 867 : 455.5) - 16));
+      expect(settings.right, 867 - 24);
       expect(back.top, greaterThanOrEqualTo(36));
       expect(settings.top, greaterThanOrEqualTo(36));
       expect(find.byType(ReaderMenuLabel), findsNWidgets(2));
-      final settingsRect = tester.getRect(
-        find.byIcon(CupertinoIcons.slider_horizontal_3),
-      );
-      if (reverse) {
-        expect(settingsRect.left, greaterThan(495.5));
-        expect(settingsRect.right, lessThan(867));
-      } else {
-        expect(settingsRect.right, lessThan(455.5));
-      }
 
       await tester.tapAt(Offset(reverse ? 100 : 810, 300));
       await tester.pump();

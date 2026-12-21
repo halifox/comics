@@ -6,6 +6,8 @@ import 'package:comics/features/discovery/presentation/home_feed_widgets.dart';
 import 'package:comics/features/library/data/library_database.dart';
 import 'package:comics/features/reader/presentation/reader_settings_page.dart';
 import 'package:comics/shared/presentation/widgets/cached_image_feedback.dart';
+import 'package:comics/shared/presentation/widgets/page_toolbar_layout.dart';
+import 'package:comics/shared/presentation/widgets/pane_grid.dart';
 import 'package:duo_kit/duo_kit.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/services.dart';
@@ -17,6 +19,11 @@ import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 import '../application/reader_settings_provider.dart';
 
 typedef ChapterReaderQuery = ({String comicId, String chapterId});
+
+const _readerControlGlass = LiquidGlassSettings(
+  glassColor: Color(0xBD171717),
+  blur: 14,
+);
 
 final chapterReaderProvider =
     FutureProvider.family<ChapterContentResultDto, ChapterReaderQuery>(
@@ -53,6 +60,7 @@ class ChapterReaderPage extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final toolbar = PageToolbarLayout.of(context);
     final provider = chapterReaderProvider((
       comicId: comicId,
       chapterId: chapterId,
@@ -64,6 +72,25 @@ class ChapterReaderPage extends HookConsumerWidget {
     final background = settings.background;
     final geometry = FoldGeometry.of(context);
     final division = geometry.division;
+    final desktop = PaneGrid.isDesktop(context);
+    final verticalBar = GlassVerticalBar.maybeOf(context);
+    final edgeMargin = GlassVerticalBarMetrics.edgeMargin;
+    // The shell still insets content for its strip in immersive mode.
+    // Reader controls can use it when UIKit hasn't reserved either end.
+    final useTrailingStrip =
+        verticalBar != null &&
+        !verticalBar.systemInset &&
+        verticalBar.edge == GlassVerticalBarEdge.trailing &&
+        verticalBar.top <= edgeMargin &&
+        verticalBar.bottom <= edgeMargin;
+    final separateSettings =
+        useTrailingStrip || division?.axis == Axis.vertical;
+    final controlsAnchor = FoldAnchor.controls.resolvePoint(context);
+    final isLtr = Directionality.of(context) == TextDirection.ltr;
+    final protectLeft = isLtr || !useTrailingStrip;
+    final protectRight = !isLtr || !useTrailingStrip;
+    final toolbarTop = toolbar.extraHeight > 0 ? 0.0 : (desktop ? 12.0 : 36.0);
+    final controlMargin = useTrailingStrip ? edgeMargin : toolbar.padding.right;
     ReaderMode effectiveMode({
       required AsyncValue<ChapterContentResultDto> content,
       required ReaderMode preference,
@@ -136,6 +163,22 @@ class ChapterReaderPage extends HookConsumerWidget {
       return null;
     }, [comicId, chapterId, mode]);
 
+    final settingsButton = GlassIconButton(
+      icon: const Icon(CupertinoIcons.slider_horizontal_3),
+      iconColor: CupertinoColors.white,
+      settings: _readerControlGlass,
+      useOwnLayer: true,
+      semanticLabel: '阅读设置',
+      onPressed: () => Navigator.of(context).push(
+        CupertinoPageRoute(
+          builder: (context) => DisplayFeatureSubScreen(
+            anchorPoint: FoldAnchor.controls.resolvePoint(context),
+            child: const ReaderSettingsPage(),
+          ),
+        ),
+      ),
+    );
+
     return CupertinoTheme(
       data: CupertinoTheme.of(
         context,
@@ -202,7 +245,14 @@ class ChapterReaderPage extends HookConsumerWidget {
                           split: division != null && !showSpread,
                           child: switch (mode) {
                             ReaderMode.continuous => ContinuousReader(
-                              key: ValueKey((geometry.size, division?.bounds)),
+                              key: ValueKey(
+                                desktop && division == null
+                                    ? geometry.availableWidth.clamp(
+                                        0.0,
+                                        _stripMaxWidth,
+                                      )
+                                    : (geometry.size, division?.bounds),
+                              ),
                               images: images,
                               initialPageIndex: restoredPageIndex,
                               initialImageFraction:
@@ -232,24 +282,31 @@ class ChapterReaderPage extends HookConsumerWidget {
                         Positioned.fill(
                           child: IgnorePointer(
                             child: DisplayFeatureSubScreen(
-                              anchorPoint: FoldAnchor.controls.resolvePoint(
-                                context,
-                              ),
+                              anchorPoint: controlsAnchor,
                               child: SafeArea(
                                 top: false,
-                                minimum: const EdgeInsets.all(12),
+                                left: protectLeft,
+                                right: protectRight,
+                                minimum: separateSettings
+                                    ? const EdgeInsets.only(bottom: 12)
+                                    : const EdgeInsets.all(12),
                                 child: Align(
                                   alignment: AlignmentDirectional.bottomEnd,
-                                  child: ReaderMenuLabel(
-                                    child: Text(
-                                      '$visiblePageNumber / ${images.length}',
-                                      style: const TextStyle(
-                                        color: CupertinoColors.white,
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w600,
-                                        fontFeatures: [
-                                          FontFeature.tabularFigures(),
-                                        ],
+                                  child: Padding(
+                                    padding: EdgeInsetsDirectional.only(
+                                      end: separateSettings ? controlMargin : 0,
+                                    ),
+                                    child: ReaderMenuLabel(
+                                      child: Text(
+                                        '$visiblePageNumber / ${images.length}',
+                                        style: const TextStyle(
+                                          color: CupertinoColors.white,
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.w600,
+                                          fontFeatures: [
+                                            FontFeature.tabularFigures(),
+                                          ],
+                                        ),
                                       ),
                                     ),
                                   ),
@@ -266,13 +323,15 @@ class ChapterReaderPage extends HookConsumerWidget {
             if (controlsVisible.value)
               Positioned.fill(
                 child: DisplayFeatureSubScreen(
-                  anchorPoint: readerToolsAnchor(context: context, mode: mode),
+                  anchorPoint: _readerTitleAnchor(context: context, mode: mode),
                   child: Align(
                     alignment: Alignment.topCenter,
-                    child: Padding(
-                      padding: const EdgeInsets.only(top: 36),
+                    child: Container(
+                      constraints: const BoxConstraints(maxWidth: 1000),
+                      padding: EdgeInsets.only(top: toolbarTop),
                       child: GlassAppBar(
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        toolbarHeight: toolbar.height,
+                        padding: toolbar.padding,
                         title: ReaderMenuLabel(
                           child: Text(
                             '$comicName · $groupName · $chapterName',
@@ -288,37 +347,37 @@ class ChapterReaderPage extends HookConsumerWidget {
                         centerTitle: false,
                         leading: GlassIconButton(
                           icon: const Icon(CupertinoIcons.chevron_back),
+                          iconColor: CupertinoColors.white,
+                          settings: _readerControlGlass,
+                          useOwnLayer: true,
+                          semanticLabel: '返回',
                           onPressed: () => Navigator.of(context).pop(),
                         ),
-                        actions: [
-                          GlassIconButton(
-                            icon: const Icon(
-                              CupertinoIcons.slider_horizontal_3,
-                            ),
-                            onPressed: () {
-                              Navigator.of(context).push(
-                                CupertinoPageRoute(
-                                  builder: (context) => Consumer(
-                                    builder: (context, ref, child) =>
-                                        DisplayFeatureSubScreen(
-                                          anchorPoint: readerToolsAnchor(
-                                            context: context,
-                                            mode: effectiveMode(
-                                              content: ref.watch(provider),
-                                              preference: ref
-                                                  .watch(readerSettingsProvider)
-                                                  .mode,
-                                            ),
-                                          ),
-                                          child: child!,
-                                        ),
-                                    child: const ReaderSettingsPage(),
-                                  ),
-                                ),
-                              );
-                            },
-                          ),
-                        ],
+                        actions: separateSettings ? null : [settingsButton],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            if (controlsVisible.value && separateSettings)
+              Positioned.fill(
+                child: DisplayFeatureSubScreen(
+                  anchorPoint: controlsAnchor,
+                  child: SafeArea(
+                    left: protectLeft,
+                    right: protectRight,
+                    bottom: false,
+                    child: Align(
+                      alignment: AlignmentDirectional.topEnd,
+                      child: Padding(
+                        padding: EdgeInsetsDirectional.only(
+                          top: toolbarTop,
+                          end: controlMargin,
+                        ),
+                        child: SizedBox(
+                          height: toolbar.height,
+                          child: Center(widthFactor: 1, child: settingsButton),
+                        ),
                       ),
                     ),
                   ),
@@ -337,11 +396,13 @@ class ReaderMenuLabel extends StatelessWidget {
   final Text child;
 
   @override
-  Widget build(BuildContext context) => Container(
+  Widget build(BuildContext context) => GlassContainer(
     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-    decoration: const BoxDecoration(
-      color: Color(0xDB171717),
-      borderRadius: BorderRadius.all(Radius.circular(16)),
+    shape: const LiquidRoundedSuperellipse(borderRadius: 16),
+    useOwnLayer: true,
+    settings: const LiquidGlassSettings(
+      glassColor: Color(0x90171717),
+      blur: 12,
     ),
     child: child,
   );
@@ -359,7 +420,7 @@ bool readerShowsSpread({
               geometry.size.aspectRatio > 1));
 }
 
-Offset readerToolsAnchor({
+Offset _readerTitleAnchor({
   required BuildContext context,
   required ReaderMode mode,
 }) {
@@ -393,6 +454,8 @@ class ReaderContentPane extends StatelessWidget {
         : child;
   }
 }
+
+const _stripMaxWidth = 800.0;
 
 class ContinuousReader extends HookWidget {
   const ContinuousReader({
@@ -494,10 +557,18 @@ class ContinuousReader extends HookWidget {
         itemScrollController: scrollController,
         itemPositionsListener: positionsListener,
         itemCount: images.length,
-        itemBuilder: (context, index) => ChapterImage(
-          imageUrl: images[index],
-          onBuilt: () =>
-              preloadFollowing(context: context, images: images, index: index),
+        itemBuilder: (context, index) => Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: _stripMaxWidth),
+            child: ChapterImage(
+              imageUrl: images[index],
+              onBuilt: () => preloadFollowing(
+                context: context,
+                images: images,
+                index: index,
+              ),
+            ),
+          ),
         ),
       ),
     );
@@ -603,7 +674,7 @@ class PagedReader extends HookWidget {
       return null;
     }, [images]);
 
-    return GestureDetector(
+    final paging = GestureDetector(
       behavior: HitTestBehavior.translucent,
       onTapUp: handleTap,
       child: PageView.builder(
@@ -653,6 +724,17 @@ class PagedReader extends HookWidget {
           );
         },
       ),
+    );
+    if (!PaneGrid.isDesktop(context)) return paging;
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.arrowLeft): () =>
+            moveToSlot(slot: currentSlot.value + (reverse ? 1 : -1)),
+        const SingleActivator(LogicalKeyboardKey.arrowRight): () =>
+            moveToSlot(slot: currentSlot.value + (reverse ? -1 : 1)),
+        const SingleActivator(LogicalKeyboardKey.space): onToggleControls,
+      },
+      child: Focus(autofocus: true, child: paging),
     );
   }
 }
@@ -766,7 +848,7 @@ class ChapterImage extends HookWidget {
       imageUrl: imageUrl,
       width: double.infinity,
       height: expand ? double.infinity : null,
-      fit: expand ? BoxFit.cover : BoxFit.fitWidth,
+      fit: expand ? BoxFit.contain : BoxFit.fitWidth,
       progressIndicatorBuilder: (context, url, progress) => expand
           ? SizedBox.expand(
               child: CachedImageLoading(progress: progress.progress),

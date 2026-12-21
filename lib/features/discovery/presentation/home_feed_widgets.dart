@@ -7,16 +7,15 @@ import 'package:comics/shared/presentation/theme/app_theme.dart';
 import 'package:comics/shared/presentation/widgets/cached_image_feedback.dart';
 import 'package:comics/shared/presentation/widgets/pane_grid.dart';
 import 'package:dio/dio.dart';
-import 'package:duo_kit/duo_kit.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
-import 'home_featured_ads.dart';
-
 class HomeFeedContent extends StatelessWidget {
   const HomeFeedContent({
     required this.data,
+    required this.useShelves,
+    this.inlineFeatured,
     required this.onFinishedTap,
     required this.onNewReleaseTap,
     required this.onRankingPeriodSelected,
@@ -24,96 +23,33 @@ class HomeFeedContent extends StatelessWidget {
   });
 
   final HomeResultDto data;
+  final bool useShelves;
+  final Widget? inlineFeatured;
   final VoidCallback onFinishedTap;
   final VoidCallback onNewReleaseTap;
   final ValueChanged<ComicRankingPeriod> onRankingPeriodSelected;
 
   @override
-  Widget build(BuildContext context) {
-    return SliverLayoutBuilder(
-      builder: (context, constraints) {
-        final safe = MediaQuery.paddingOf(context);
-        final wide =
-            constraints.crossAxisExtent - safe.horizontal >= 600 &&
-            MediaQuery.sizeOf(context).shortestSide >= 600;
-        final division = FoldGeometry.of(context).division;
-        final fold = division?.axis == Axis.vertical ? division!.bounds : null;
-        final featured = data.recommended.list
-            .map((item) => item.comic)
-            .toList(growable: false);
-        return SliverSafeArea(
-          top: wide || fold != null,
-          bottom: false,
-          sliver: fold == null
-              ? buildFeed(wide: wide, featured: featured)
-              : SliverCrossAxisGroup(
-                  slivers: [
-                    SliverConstrainedCrossAxis(
-                      maxExtent: fold.left - safe.left,
-                      sliver: SliverMainAxisGroup(
-                        slivers: [
-                          HomeFeaturedAds(comics: featured, portrait: true),
-                          ...browseSections(wide: true),
-                          const SliverToBoxAdapter(child: SizedBox(height: 92)),
-                        ],
-                      ),
-                    ),
-                    if (fold.width > 0)
-                      SliverConstrainedCrossAxis(
-                        maxExtent: fold.width,
-                        sliver: const SliverToBoxAdapter(
-                          child: SizedBox.shrink(),
-                        ),
-                      ),
-                    SliverCrossAxisExpanded(
-                      flex: 1,
-                      sliver: SliverMainAxisGroup(
-                        slivers: [
-                          hotSection(wide: true),
-                          ...rankSections(wide: true),
-                          const SliverToBoxAdapter(child: SizedBox(height: 92)),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-        );
-      },
-    );
-  }
-
-  Widget buildFeed({required bool wide, required List<HomeComicDto> featured}) {
-    return SliverMainAxisGroup(
+  Widget build(BuildContext context) => SliverSafeArea(
+    top: inlineFeatured == null,
+    left: false,
+    right: false,
+    bottom: false,
+    sliver: SliverMainAxisGroup(
       slivers: [
-        if (wide && featured.isNotEmpty && data.hot.isNotEmpty)
-          SliverPadding(
-            padding: const EdgeInsets.only(
-              left: PaneGrid.columnSpacing,
-              top: PaneGrid.columnSpacing,
-            ),
-            sliver: SliverCrossAxisGroup(
-              slivers: [
-                SliverConstrainedCrossAxis(
-                  maxExtent: 192,
-                  sliver: HomeFeaturedAds(comics: featured, portrait: true),
-                ),
-                SliverCrossAxisExpanded(
-                  flex: 1,
-                  sliver: hotSection(wide: true),
-                ),
-              ],
-            ),
-          )
-        else ...[
-          HomeFeaturedAds(comics: featured, portrait: wide),
-          hotSection(wide: wide),
-        ],
-        ...browseSections(wide: wide),
-        ...rankSections(wide: wide),
-        const SliverToBoxAdapter(child: SizedBox(height: 92)),
+        if (inlineFeatured case final featured?)
+          SliverToBoxAdapter(child: featured),
+        hotSection(wide: useShelves),
+        ...browseSections(wide: useShelves),
+        ...rankSections(wide: useShelves),
+        SliverToBoxAdapter(
+          child: SizedBox(
+            height: PaneGrid.usesDesktopSidebar(context) ? 24 : 92,
+          ),
+        ),
       ],
-    );
-  }
+    ),
+  );
 
   List<Widget> browseSections({required bool wide}) => [
     HorizontalComicSection<HomeUpdateDto>(
@@ -213,6 +149,7 @@ class HorizontalComicSection<T> extends HookWidget {
   @override
   Widget build(BuildContext context) {
     final pageController = usePageController(viewportFraction: .77);
+    final shelfWidth = PaneGrid.isDesktop(context) ? 160.0 : 116.0;
 
     return SliverMainAxisGroup(
       slivers: [
@@ -250,7 +187,7 @@ class HorizontalComicSection<T> extends HookWidget {
         ),
         SliverToBoxAdapter(
           child: SizedBox(
-            height: wide ? (comics.isEmpty ? 0 : 240) : 300,
+            height: wide ? (comics.isEmpty ? 0 : shelfWidth * 1.5) : 300,
             child: PanePadding(
               child: wide
                   ? ListView.separated(
@@ -263,7 +200,7 @@ class HorizontalComicSection<T> extends HookWidget {
                       itemBuilder: (context, index) {
                         final comic = comics[index];
                         return SizedBox(
-                          width: 160,
+                          width: shelfWidth,
                           child: ComicCoverCard(
                             cover: comicCoverOf(comic),
                             name: comicNameOf(comic),
@@ -375,16 +312,11 @@ class HorizontalComicSection<T> extends HookWidget {
     required T comic,
     required Object heroTag,
   }) {
-    final comicId = comicIdOf(comic);
-    if (comicId.isEmpty) return;
-    Navigator.of(context).push(
-      CupertinoPageRoute(
-        builder: (_) => ComicDetailPage(
-          heroTag: heroTag,
-          comicId: comicId,
-          cover: comicCoverOf(comic),
-        ),
-      ),
+    openComicDetails(
+      context,
+      comicId: comicIdOf(comic),
+      cover: comicCoverOf(comic),
+      heroTag: heroTag,
     );
   }
 }
@@ -542,98 +474,98 @@ class ComicCoverCard extends HookWidget {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: () => onTap(heroTag),
-      child: Hero(
-        tag: heroTag,
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(26),
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              CachedNetworkImage(
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(26),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            Hero(
+              tag: heroTag,
+              child: CachedNetworkImage(
                 imageUrl: cover,
                 fit: BoxFit.cover,
                 alignment: Alignment.center,
                 progressIndicatorBuilder: buildCachedImageLoading,
                 errorWidget: buildCachedImageError,
               ),
-              const DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    stops: [0, .1, .7, 1],
-                    colors: [
-                      Color(0x12000000),
-                      Color(0x00000000),
-                      Color(0x00000000),
-                      Color(0x5F000000),
-                    ],
-                  ),
+            ),
+            const DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  stops: [0, .1, .7, 1],
+                  colors: [
+                    Color(0x12000000),
+                    Color(0x00000000),
+                    Color(0x00000000),
+                    Color(0x5F000000),
+                  ],
                 ),
               ),
-              if (badge != null)
-                Positioned(
-                  top: 8,
-                  right: 8,
-                  child: GlassContainer(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 4,
-                    ),
-                    shape: const LiquidRoundedSuperellipse(borderRadius: 26),
-                    child: Text(
-                      badge!,
-                      style: const TextStyle(
-                        color: Color.fromARGB(255, 255, 255, 255),
-                        fontSize: 14,
-                        fontWeight: FontWeight.bold,
-                        fontFeatures: [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                  ),
-                ),
+            ),
+            if (badge != null)
               Positioned(
-                left: 4,
-                right: 4,
-                bottom: 4,
-                child: Container(
-                  decoration: BoxDecoration(
-                    color: AppTheme.coverCaption,
-                    borderRadius: BorderRadius.circular(22),
-                  ),
+                top: 8,
+                right: 8,
+                child: GlassContainer(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
+                    horizontal: 12,
                     vertical: 4,
                   ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: AppTheme.coverTitle,
-                          fontSize: 14,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      Text(
-                        author,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: AppTheme.coverAuthor,
-                          fontSize: 11,
-                        ),
-                      ),
-                    ],
+                  shape: const LiquidRoundedSuperellipse(borderRadius: 26),
+                  child: Text(
+                    badge!,
+                    style: const TextStyle(
+                      color: Color.fromARGB(255, 255, 255, 255),
+                      fontSize: 14,
+                      fontWeight: FontWeight.bold,
+                      fontFeatures: [FontFeature.tabularFigures()],
+                    ),
                   ),
                 ),
               ),
-            ],
-          ),
+            Positioned(
+              left: 4,
+              right: 4,
+              bottom: 4,
+              child: Container(
+                decoration: BoxDecoration(
+                  color: AppTheme.coverCaption,
+                  borderRadius: BorderRadius.circular(22),
+                ),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 4,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: AppTheme.coverTitle,
+                        fontSize: 14,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    Text(
+                      author,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: AppTheme.coverAuthor,
+                        fontSize: 11,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );

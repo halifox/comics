@@ -6,18 +6,20 @@ class ContinueReadingButton extends StatelessWidget {
     required this.title,
     required this.subtitle,
     required this.onTap,
+    this.padding = const EdgeInsets.fromLTRB(18, 8, 18, 12),
     super.key,
   });
 
   final String title;
   final String subtitle;
   final VoidCallback onTap;
+  final EdgeInsets padding;
 
   @override
   Widget build(BuildContext context) {
     return SafeArea(
       top: false,
-      minimum: const EdgeInsets.fromLTRB(18, 8, 18, 12),
+      minimum: padding,
       child: GlassButton.custom(
         width: double.infinity,
         height: 64,

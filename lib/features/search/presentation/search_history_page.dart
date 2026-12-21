@@ -2,6 +2,7 @@ import 'package:comics/features/discovery/presentation/home_feed_widgets.dart';
 import 'package:comics/features/library/data/library_database.dart';
 import 'package:comics/features/search/presentation/search_results_page.dart';
 import 'package:comics/shared/presentation/widgets/ambient_glow_background.dart';
+import 'package:comics/shared/presentation/widgets/page_toolbar_layout.dart';
 import 'package:comics/shared/presentation/widgets/pane_grid.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -42,11 +43,13 @@ class SearchHistoryPage extends ConsumerWidget {
         body: PaneScrollView(
           controller: titleController.scrollController,
           slivers: [
-            GlassLargeTitle(
-              text: '搜索',
+            PageLargeTitle(
+              text: '最近搜索',
               controller: titleController,
               padding: EdgeInsets.only(
-                top: MediaQuery.paddingOf(context).top + 16,
+                top:
+                    MediaQuery.paddingOf(context).top +
+                    (GlassVerticalBar.maybeOf(context) != null ? 74 : 16),
                 bottom: 8,
               ),
             ),
@@ -62,65 +65,64 @@ class SearchHistoryPage extends ConsumerWidget {
                         message: '你的最近搜索记录会显示在这里。',
                       );
                     }
-                    return SliverFillRemaining(
-                      hasScrollBody: false,
-                      child: Padding(
-                        padding: EdgeInsets.only(
-                          top: 16,
-                          bottom: MediaQuery.paddingOf(context).bottom + 72,
+                    final recent = data.reversed.toList(growable: false);
+                    return SliverPadding(
+                      padding: EdgeInsets.only(
+                        top: 16,
+                        bottom:
+                            MediaQuery.paddingOf(context).bottom +
+                            (PaneGrid.usesDesktopSidebar(context) ? 24 : 96),
+                      ),
+                      sliver: SliverGrid.builder(
+                        gridDelegate: PaneGrid.grid(
+                          context,
+                          mainAxisSpacing: 12,
+                          maxCrossAxisExtent: 360,
+                          mainAxisExtent: 48,
                         ),
-                        child: Align(
-                          alignment: Alignment.bottomCenter,
-                          child: GlassGroupedSection(
-                            margin: EdgeInsets.zero,
-                            shape: const LiquidRoundedSuperellipse(
-                              borderRadius: 28,
-                            ),
+                        itemCount: recent.length,
+                        itemBuilder: (context, index) {
+                          final query = recent[index];
+                          return Row(
+                            spacing: 6,
                             children: [
-                              for (final query in data.reversed)
-                                GlassListTile(
-                                  title: Text(
-                                    query,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                  contentPadding: const EdgeInsets.only(
-                                    top: 6,
-                                    bottom: 6,
-                                    left: 26,
-                                    right: 6,
-                                  ),
-                                  titleStyle: TextStyle(
-                                    color: CupertinoColors.label.resolveFrom(
-                                      context,
+                              Expanded(
+                                child: GlassButton.custom(
+                                  label: query,
+                                  height: 44,
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
                                     ),
-                                    fontSize: 17,
-                                    fontWeight: FontWeight.w500,
+                                    child: Text(
+                                      query,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
                                   ),
                                   onTap: () {
                                     ref
                                         .read(libraryDatabaseProvider)
                                         .recordSearch(query: query);
-                                    Navigator.of(context).push(
-                                      CupertinoPageRoute(
-                                        builder: (routeContext) =>
+                                    Navigator.of(context).push<void>(
+                                      CupertinoPageRoute<void>(
+                                        builder: (_) =>
                                             SearchResultsPage(query: query),
                                       ),
                                     );
                                   },
-                                  trailing: GlassIconButton(
-                                    icon: const Icon(
-                                      CupertinoIcons.trash,
-                                      color: CupertinoColors.systemRed,
-                                    ),
-                                    onPressed: () => ref
-                                        .read(libraryDatabaseProvider)
-                                        .removeSearch(query: query),
-                                  ),
                                 ),
+                              ),
+                              GlassIconButton(
+                                icon: const Icon(CupertinoIcons.trash),
+                                semanticLabel: '删除搜索记录',
+                                onPressed: () => ref
+                                    .read(libraryDatabaseProvider)
+                                    .removeSearch(query: query),
+                              ),
                             ],
-                          ),
-                        ),
+                          );
+                        },
                       ),
                     );
                   },

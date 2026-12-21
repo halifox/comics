@@ -1,15 +1,16 @@
 import 'package:comics/copy_manga/copy_manga_api.dart';
 import 'package:comics/copy_manga/copy_manga_dto.dart';
-import 'package:comics/features/comic/presentation/comic_list_detail_page.dart';
+import 'package:comics/features/comic/presentation/comic_detail_page.dart';
 import 'package:comics/features/comic/presentation/comic_author_names.dart';
 import 'package:comics/features/discovery/presentation/home_feed_widgets.dart';
 import 'package:comics/features/ranking/presentation/comic_ranking_period.dart';
 import 'package:comics/shared/presentation/hooks/glass_large_title_hook.dart';
 import 'package:comics/shared/presentation/widgets/ambient_glow_background.dart';
 import 'package:comics/shared/presentation/widgets/cupertino_paging_sliver_view.dart';
+import 'package:comics/shared/presentation/widgets/page_choice_button.dart';
+import 'package:comics/shared/presentation/widgets/page_toolbar_layout.dart';
 import 'package:comics/shared/presentation/widgets/pane_grid.dart';
 import 'package:flutter/cupertino.dart';
-import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:riverpod_paging_utils/riverpod_paging_utils.dart';
@@ -66,30 +67,28 @@ class ComicRankingNotifier extends AsyncNotifier<PagePagingData<RankedComicDto>>
   }
 }
 
-class ComicRankingPage extends ComicListDetailPage {
+class ComicRankingPage extends HookConsumerWidget {
   const ComicRankingPage({
     required this.onPeriodChanged,
+    required this.onAudienceChanged,
+    this.audience = ComicRankingAudience.male,
     this.initialPeriod = ComicRankingPeriod.day,
     this.scrollResetToken = 0,
     super.key,
   });
 
   final ComicRankingPeriod initialPeriod;
+  final ComicRankingAudience audience;
   final int scrollResetToken;
   final ValueChanged<ComicRankingPeriod> onPeriodChanged;
+  final ValueChanged<ComicRankingAudience> onAudienceChanged;
 
   @override
-  Widget buildList(
-    BuildContext context,
-    WidgetRef ref,
-    ValueChanged<ComicSelection> select,
-  ) {
-    final audience = useState(ComicRankingAudience.male);
+  Widget build(BuildContext context, WidgetRef ref) {
+    final toolbar = PageToolbarLayout.of(context);
     final period = initialPeriod;
-    final provider = rankingProvider((
-      audience: audience.value,
-      period: period,
-    ));
+    final title = '排行 · ${period.label}';
+    final provider = rankingProvider((audience: audience, period: period));
     final titleController = useGlassLargeTitleController();
 
     return GlassScaffold(
@@ -103,24 +102,20 @@ class ComicRankingPage extends ComicListDetailPage {
       bottomEdgeFadeExtent: 64,
       headerScrollController: titleController.scrollController,
       header: GlassAppBar(
+        toolbarHeight: toolbar.height,
+        padding: toolbar.padding,
+        title: Text(title),
+        centerTitle: false,
+        largeTitleController: titleController,
         actions: [
-          GlassPullDownButton(
-            icon: const Icon(CupertinoIcons.calendar),
+          PageChoiceButton(
+            icon: CupertinoIcons.calendar,
+            label: '榜单周期',
             menuWidth: 220,
-            menuAlignment: GlassMenuAlignment.topRight,
-            items: [
-              for (final option in ComicRankingPeriod.values)
-                GlassMenuItem(
-                  title: option.label,
-                  isSelected: period == option,
-                  trailing: period == option
-                      ? const Icon(CupertinoIcons.checkmark, size: 18)
-                      : null,
-                  onTap: () {
-                    onPeriodChanged(option);
-                  },
-                ),
-            ],
+            options: ComicRankingPeriod.values,
+            selected: period,
+            optionLabel: (option) => option.label,
+            onSelected: (option) => onPeriodChanged(option),
           ),
         ],
       ),
@@ -129,8 +124,8 @@ class ComicRankingPage extends ComicListDetailPage {
         controller: titleController.scrollController,
         key: PageStorageKey('ranking-scroll-$scrollResetToken'),
         slivers: [
-          GlassLargeTitle(
-            text: '排行',
+          PageLargeTitle(
+            text: title,
             controller: titleController,
             padding: EdgeInsets.only(
               top: MediaQuery.paddingOf(context).top + 16,
@@ -140,15 +135,23 @@ class ComicRankingPage extends ComicListDetailPage {
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.only(bottom: 16),
-              child: GlassSegmentedControl(
-                segments: [
-                  for (final option in ComicRankingAudience.values)
-                    GlassSegment(label: option.label),
-                ],
-                selectedIndex: audience.value.index,
-                onSegmentSelected: (index) {
-                  audience.value = ComicRankingAudience.values[index];
-                },
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 320),
+                  child: GlassSegmentedControl(
+                    segments: [
+                      for (final option in ComicRankingAudience.values)
+                        GlassSegment(label: option.label),
+                    ],
+                    selectedIndex: audience.index,
+                    onSegmentSelected: (index) {
+                      if (index != audience.index) {
+                        onAudienceChanged(ComicRankingAudience.values[index]);
+                      }
+                    },
+                  ),
+                ),
               ),
             ),
           ),
@@ -166,7 +169,9 @@ class ComicRankingPage extends ComicListDetailPage {
               }
 
               return SliverPadding(
-                padding: const EdgeInsets.only(bottom: 120),
+                padding: EdgeInsets.only(
+                  bottom: PaneGrid.usesDesktopSidebar(context) ? 24 : 120,
+                ),
                 sliver: SliverGrid.builder(
                   itemCount: widgetCount,
                   itemBuilder: (context, index) {
@@ -182,18 +187,19 @@ class ComicRankingPage extends ComicListDetailPage {
                       author: comicAuthorNames(authors: comic.authors),
                       badge: '#${item.sort}',
                       onTap: (heroTag) {
-                        select((
+                        openComicDetails(
+                          context,
                           heroTag: heroTag,
                           comicId: comic.pathWord,
                           cover: comic.cover,
-                        ));
+                        );
                       },
                     );
                   },
-                  gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                    maxCrossAxisExtent: 230,
+                  gridDelegate: PaneGrid.grid(
+                    context,
                     childAspectRatio: 328 / 422.0,
-                    crossAxisSpacing: PaneGrid.columnSpacing,
+
                     mainAxisSpacing: 12,
                   ),
                 ),

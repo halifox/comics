@@ -32,16 +32,62 @@
 
 ## 界面预览
 
-<div align="center">
-  <img src="screenshots/screenshot_1.webp" width="24%" />
-  <img src="screenshots/screenshot_2.webp" width="24%" />
-  <img src="screenshots/screenshot_11.webp" width="24%" />
-  <img src="screenshots/screenshot_12.webp" width="24%" />
-  <img src="screenshots/screenshot_13.webp" width="24%" />
-  <img src="screenshots/screenshot_14.webp" width="24%" />
-  <img src="screenshots/screenshot_16.webp" width="24%" />
-  <img src="screenshots/screenshot_15.webp" width="24%" />
-</div>
+### iPhone 17
+
+<p align="center">
+  <a href="screenshots/iphone-comparison/iphone17/01-home.webp"><img src="screenshots/iphone-comparison/iphone17/01-home.webp" width="24%" alt="首页" /></a>
+  <a href="screenshots/iphone-comparison/iphone17/02-library.webp"><img src="screenshots/iphone-comparison/iphone17/02-library.webp" width="24%" alt="书架" /></a>
+  <a href="screenshots/iphone-comparison/iphone17/05-detail.webp"><img src="screenshots/iphone-comparison/iphone17/05-detail.webp" width="24%" alt="漫画详情" /></a>
+  <a href="screenshots/iphone-comparison/iphone17/08-menu.webp"><img src="screenshots/iphone-comparison/iphone17/08-menu.webp" width="24%" alt="阅读菜单" /></a>
+</p>
+
+<details>
+<summary>更多截图</summary>
+
+<p align="center">
+  <a href="screenshots/iphone-comparison/iphone17/03-search.webp"><img src="screenshots/iphone-comparison/iphone17/03-search.webp" width="24%" alt="搜索" /></a>
+  <a href="screenshots/iphone-comparison/iphone17/04-ranking.webp"><img src="screenshots/iphone-comparison/iphone17/04-ranking.webp" width="24%" alt="排行榜" /></a>
+  <a href="screenshots/iphone-comparison/iphone17/06-chapters.webp"><img src="screenshots/iphone-comparison/iphone17/06-chapters.webp" width="24%" alt="章节列表" /></a>
+  <a href="screenshots/iphone-comparison/iphone17/07-reader.webp"><img src="screenshots/iphone-comparison/iphone17/07-reader.webp" width="24%" alt="漫画阅读" /></a>
+</p>
+
+<p align="center">
+  <a href="screenshots/iphone-comparison/iphone17/09-settings.webp"><img src="screenshots/iphone-comparison/iphone17/09-settings.webp" width="24%" alt="阅读设置" /></a>
+  <a href="screenshots/iphone-comparison/iphone17/10-strip.webp"><img src="screenshots/iphone-comparison/iphone17/10-strip.webp" width="24%" alt="条漫" /></a>
+</p>
+
+</details>
+
+### iPhone Duo
+
+<p align="center">
+  <a href="screenshots/iphone-comparison/duo/01-home.webp"><img src="screenshots/iphone-comparison/duo/01-home.webp" width="32%" alt="首页" /></a>
+  <a href="screenshots/iphone-comparison/duo/08-menu.webp"><img src="screenshots/iphone-comparison/duo/08-menu.webp" width="32%" alt="阅读菜单" /></a>
+  <a href="screenshots/iphone-comparison/duo/10-strip.webp"><img src="screenshots/iphone-comparison/duo/10-strip.webp" width="32%" alt="条漫" /></a>
+</p>
+
+<details>
+<summary>更多截图</summary>
+
+<p align="center">
+  <a href="screenshots/iphone-comparison/duo/02-library.webp"><img src="screenshots/iphone-comparison/duo/02-library.webp" width="32%" alt="书架" /></a>
+  <a href="screenshots/iphone-comparison/duo/03-search.webp"><img src="screenshots/iphone-comparison/duo/03-search.webp" width="32%" alt="搜索" /></a>
+  <a href="screenshots/iphone-comparison/duo/04-ranking.webp"><img src="screenshots/iphone-comparison/duo/04-ranking.webp" width="32%" alt="排行榜" /></a>
+</p>
+
+<p align="center">
+  <a href="screenshots/iphone-comparison/duo/05-detail.webp"><img src="screenshots/iphone-comparison/duo/05-detail.webp" width="32%" alt="漫画详情" /></a>
+  <a href="screenshots/iphone-comparison/duo/06-chapters.webp"><img src="screenshots/iphone-comparison/duo/06-chapters.webp" width="32%" alt="章节列表" /></a>
+  <a href="screenshots/iphone-comparison/duo/07-reader.webp"><img src="screenshots/iphone-comparison/duo/07-reader.webp" width="32%" alt="漫画阅读" /></a>
+</p>
+
+<p align="center">
+  <a href="screenshots/iphone-comparison/duo/09-settings.webp"><img src="screenshots/iphone-comparison/duo/09-settings.webp" width="32%" alt="阅读设置" /></a>
+</p>
+
+</details>
+
+截图来自 [iPhone Duo 适配 PR](https://github.com/halifox/comics/pull/42)。
 
 ## 安装
 

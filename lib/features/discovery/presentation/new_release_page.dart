@@ -1,10 +1,11 @@
 import 'package:comics/copy_manga/copy_manga.dart';
 import 'package:comics/features/comic/presentation/comic_author_names.dart';
-import 'package:comics/features/comic/presentation/comic_list_detail_page.dart';
+import 'package:comics/features/comic/presentation/comic_detail_page.dart';
 import 'package:comics/features/discovery/presentation/home_feed_widgets.dart';
 import 'package:comics/shared/presentation/hooks/glass_large_title_hook.dart';
 import 'package:comics/shared/presentation/widgets/ambient_glow_background.dart';
 import 'package:comics/shared/presentation/widgets/cupertino_paging_sliver_view.dart';
+import 'package:comics/shared/presentation/widgets/page_toolbar_layout.dart';
 import 'package:comics/shared/presentation/widgets/pane_grid.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -34,21 +35,20 @@ class NewReleaseNotifier extends AsyncNotifier<PagePagingData<HomeUpdateDto>>
   }
 }
 
-class NewReleasePage extends ComicListDetailPage {
+class NewReleasePage extends HookConsumerWidget {
   const NewReleasePage({super.key});
 
   @override
-  Widget buildList(
-    BuildContext context,
-    WidgetRef ref,
-    ValueChanged<ComicSelection> select,
-  ) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final toolbar = PageToolbarLayout.of(context);
     final titleController = useGlassLargeTitleController();
 
     return GlassScaffold(
       statusBarStyle: GlassStatusBarStyle.auto,
       background: const AmbientGlowBackground(),
       appBar: GlassAppBar(
+        toolbarHeight: toolbar.height,
+        padding: toolbar.padding,
         title: Text(
           '全新上架',
           style: TextStyle(
@@ -61,17 +61,18 @@ class NewReleasePage extends ComicListDetailPage {
         largeTitleController: titleController,
         leading: GlassIconButton(
           icon: const Icon(CupertinoIcons.chevron_back),
+          semanticLabel: '返回',
           onPressed: () => Navigator.of(context).pop(),
         ),
       ),
       body: PaneScrollView(
         controller: titleController.scrollController,
         slivers: [
-          GlassLargeTitle(
+          PageLargeTitle(
             text: '全新上架',
             controller: titleController,
             padding: EdgeInsets.only(
-              top: MediaQuery.paddingOf(context).top + 44,
+              top: MediaQuery.paddingOf(context).top + 44 + toolbar.extraHeight,
               bottom: 8,
             ),
           ),
@@ -92,9 +93,8 @@ class NewReleasePage extends ComicListDetailPage {
                 padding: const EdgeInsets.only(top: 16, bottom: 32),
                 sliver: SliverGrid.builder(
                   itemCount: widgetCount,
-                  gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                    maxCrossAxisExtent: 230,
-                    crossAxisSpacing: PaneGrid.columnSpacing,
+                  gridDelegate: PaneGrid.grid(
+                    context,
                     mainAxisSpacing: 20,
                     childAspectRatio: .61,
                   ),
@@ -113,11 +113,12 @@ class NewReleasePage extends ComicListDetailPage {
                       badge: entry.name.isEmpty ? null : entry.name,
                       onTap: (heroTag) {
                         if (comic.pathWord.isEmpty) return;
-                        select((
+                        openComicDetails(
+                          context,
                           heroTag: heroTag,
                           comicId: comic.pathWord,
                           cover: comic.cover,
-                        ));
+                        );
                       },
                     );
                   },

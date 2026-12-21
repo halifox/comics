@@ -41,7 +41,7 @@ void main() {
             .takeWhile((rect) => rect.top == first.top)
             .toList();
         final gutter = width == 640 ? 24.0 : 16.0;
-        expect(tester.getTopLeft(find.text('搜索')).dx, safe.left + gutter);
+        expect(tester.getTopLeft(find.text('分类')).dx, safe.left + gutter);
         expect(first.left, safe.left + gutter);
         expect(row[1].left - first.right, closeTo(12, .001));
         expect(row.last.right, closeTo(width - safe.right - gutter, .001));

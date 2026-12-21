@@ -7,15 +7,16 @@ import 'package:comics/features/reader/presentation/chapter_reader_page.dart';
 import 'package:comics/features/reader/presentation/continue_reading_button.dart';
 import 'package:comics/shared/presentation/widgets/ambient_glow_background.dart';
 import 'package:comics/shared/presentation/widgets/cached_image_feedback.dart';
+import 'package:comics/shared/presentation/widgets/page_columns.dart';
+import 'package:comics/shared/presentation/widgets/page_toolbar_layout.dart';
 import 'package:comics/shared/presentation/widgets/pane_grid.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
-import 'package:palette_generator/palette_generator.dart';
 
-import 'comic_chapter_list_page.dart';
 import 'comic_author_names.dart';
+import 'comic_chapter_list_page.dart';
 
 final comicInfoProvider = FutureProvider.family<ComicInfoResultDto, String>(
   (ref, comicId) => ref.watch(comicsApiProvider).comicInfo(comicId: comicId),
@@ -34,19 +35,6 @@ final comicLatestProgressProvider = StreamProvider.family((
       .watchLatestComicProgress(comicPathWord: pathWord);
 });
 
-final comicDetailToolbarIconColorProvider = FutureProvider.family((
-  ref,
-  String cover,
-) async {
-  final palette = await PaletteGenerator.fromImageProvider(
-    ResizeImage(CachedNetworkImageProvider(cover), width: 64, height: 96),
-    size: const Size(64, 96),
-    region: const Rect.fromLTWH(0, 0, 64, 24),
-    maximumColorCount: 12,
-  );
-  return palette.dominantColor?.bodyTextColor.withAlpha(255);
-});
-
 bool hasStripTheme({required ComicInfoDto comic}) => comic.themes.any(
   (theme) =>
       const {'条漫', '條漫', 'webtoon'}.contains(theme.name.trim().toLowerCase()) ||
@@ -55,6 +43,21 @@ bool hasStripTheme({required ComicInfoDto comic}) => comic.themes.any(
         'webtoon',
       }.contains(theme.pathWord.trim().toLowerCase()),
 );
+
+void openComicDetails(
+  BuildContext context, {
+  required String comicId,
+  required String cover,
+  required Object heroTag,
+}) {
+  if (comicId.isEmpty) return;
+  Navigator.of(context).push<void>(
+    CupertinoPageRoute<void>(
+      builder: (_) =>
+          ComicDetailPage(comicId: comicId, cover: cover, heroTag: heroTag),
+    ),
+  );
+}
 
 class ComicDetailPage extends HookConsumerWidget {
   const ComicDetailPage({
@@ -70,18 +73,11 @@ class ComicDetailPage extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final toolbar = PageToolbarLayout.of(context);
     final info = ref.watch(comicInfoProvider(comicId));
     final libraryItemState = ref.watch(comicLibraryItemProvider(comicId));
     final latestProgressState = ref.watch(comicLatestProgressProvider(comicId));
     final scrollController = useScrollController();
-    final toolbarIconColor = ref
-        .watch(comicDetailToolbarIconColorProvider(cover))
-        .when(
-          data: (color) => color,
-          loading: () => null,
-          error: (error, stackTrace) => null,
-        );
-
     Future<void> toggleFavorite({required ComicInfoDto comic}) async {
       await ref
           .read(libraryDatabaseProvider)
@@ -95,6 +91,26 @@ class ComicDetailPage extends HookConsumerWidget {
           );
     }
 
+    Widget poster({Alignment alignment = Alignment.center}) => Align(
+      alignment: alignment,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 410),
+        child: Hero(
+          tag: heroTag,
+          child: ClipRRect(
+            borderRadius: const BorderRadius.all(Radius.circular(12)),
+            child: CachedNetworkImage(
+              imageUrl: cover,
+              width: double.infinity,
+              fit: BoxFit.contain,
+              progressIndicatorBuilder: buildCachedImageLoading,
+              errorWidget: buildCachedImageError,
+            ),
+          ),
+        ),
+      ),
+    );
+
     return GlassScaffold(
       edgeToEdge: true,
       contentAwareBrightness: true,
@@ -102,8 +118,11 @@ class ComicDetailPage extends HookConsumerWidget {
       topEdgeFade: false,
       background: const AmbientGlowBackground(),
       appBar: GlassAppBar(
+        toolbarHeight: toolbar.height,
+        padding: toolbar.padding,
         leading: GlassIconButton(
-          icon: Icon(CupertinoIcons.chevron_back, color: toolbarIconColor),
+          icon: const Icon(CupertinoIcons.chevron_back),
+          semanticLabel: '返回',
           onPressed: () => Navigator.of(context).pop(),
         ),
         actions: [
@@ -114,8 +133,8 @@ class ComicDetailPage extends HookConsumerWidget {
                   libraryItem?.isFavorite ?? false
                       ? CupertinoIcons.rectangle_stack_fill
                       : CupertinoIcons.rectangle_stack_badge_plus,
-                  color: toolbarIconColor,
                 ),
+                semanticLabel: libraryItem?.isFavorite ?? false ? '取消收藏' : '收藏',
                 onPressed: () => toggleFavorite(comic: detail.comic),
               ),
               loading: () => const SizedBox(
@@ -124,7 +143,7 @@ class ComicDetailPage extends HookConsumerWidget {
                 child: Center(child: GlassProgressIndicator.circular(size: 20)),
               ),
               error: (error, stackTrace) => GlassIconButton(
-                icon: Icon(CupertinoIcons.refresh, color: toolbarIconColor),
+                icon: const Icon(CupertinoIcons.refresh),
                 onPressed: () {
                   ref.invalidate(comicInfoProvider(comicId));
                 },
@@ -136,7 +155,7 @@ class ComicDetailPage extends HookConsumerWidget {
               child: Center(child: GlassProgressIndicator.circular(size: 20)),
             ),
             error: (error, stackTrace) => GlassIconButton(
-              icon: Icon(CupertinoIcons.refresh, color: toolbarIconColor),
+              icon: const Icon(CupertinoIcons.refresh),
               onPressed: () {
                 ref.invalidate(comicLibraryItemProvider(comicId));
               },
@@ -144,262 +163,227 @@ class ComicDetailPage extends HookConsumerWidget {
           ),
         ],
       ),
-      bottomBar: info.when(
-        data: (detail) {
-          return latestProgressState.when(
-            data: (progress) {
-              if (progress == null) {
-                return null;
-              }
-              return ContinueReadingButton(
-                title: '继续上次阅读',
-                subtitle:
-                    '${progress.groupName} · ${progress.chapterName} · 第 ${progress.pageIndex + 1} 页',
-                onTap: () {
-                  Navigator.of(context).push(
-                    CupertinoPageRoute(
-                      builder: (_) => ChapterReaderPage(
-                        comicId: detail.comic.pathWord,
-                        hasStripTheme: hasStripTheme(comic: detail.comic),
-                        comicName: detail.comic.name,
-                        comicCover: detail.comic.cover,
-                        comicAuthor: comicAuthorNames(
-                          authors: detail.comic.authors,
-                        ),
-                        groupName: progress.groupName,
-                        groupPathWord: progress.groupPathWord,
-                        chapterId: progress.chapterId,
-                        chapterName: progress.chapterName,
-                        initialPageIndex: progress.pageIndex,
-                      ),
-                    ),
-                  );
-                },
-              );
-            },
-            loading: () => null,
-            error: (error, stackTrace) => null,
-          );
-        },
-        loading: () => null,
-        error: (error, stackTrace) => null,
-      ),
-      bottomBarHeight: info.when(
-        data: (detail) {
-          return latestProgressState.when(
-            data: (progress) {
-              if (progress == null) {
-                return null;
-              }
-              return 84;
-            },
-            loading: () => null,
-            error: (error, stackTrace) => null,
-          );
-        },
-        loading: () => null,
-        error: (error, stackTrace) => null,
-      ),
-      body: CustomScrollView(
-        controller: scrollController,
-        physics: const AlwaysScrollableScrollPhysics(
-          parent: BouncingScrollPhysics(),
+      body: PageColumns(
+        leadingFlex: 1,
+        bodyFlex: 2,
+        maxWidth: 1260,
+        leading: SafeArea(
+          minimum: EdgeInsets.fromLTRB(24, 64 + toolbar.extraHeight, 16, 24),
+          child: poster(alignment: Alignment.topCenter),
         ),
-        slivers: [
-          SliverLayoutBuilder(
-            builder: (context, constraints) {
-              return SliverToBoxAdapter(
-                child: ClipRect(
+        buildBody: (context, hasCoverColumn) => CustomScrollView(
+          key: const PageStorageKey('comic-detail-scroll'),
+          controller: scrollController,
+          physics: const AlwaysScrollableScrollPhysics(
+            parent: BouncingScrollPhysics(),
+          ),
+          slivers: [
+            SliverToBoxAdapter(
+              child: SizedBox(
+                height:
+                    MediaQuery.paddingOf(context).top +
+                    58 +
+                    toolbar.extraHeight,
+              ),
+            ),
+            if (!hasCoverColumn)
+              SliverLayoutBuilder(
+                builder: (context, constraints) => SliverToBoxAdapter(
                   child: SizedBox(
-                    height: (constraints.viewportMainAxisExtent * .55)
-                        .clamp(120.0, 500.0)
-                        .toDouble(),
-                    child: Transform.translate(
-                      offset: Offset(0, constraints.scrollOffset * .5),
-                      child: Hero(
-                        tag: heroTag,
-                        child: CachedNetworkImage(
-                          imageUrl: cover,
-                          fit: BoxFit.cover,
-                          alignment: Alignment.topCenter,
-                          progressIndicatorBuilder: buildCachedImageLoading,
-                          errorWidget: buildCachedImageError,
-                        ),
-                      ),
+                    height: (constraints.viewportMainAxisExtent * .52).clamp(
+                      180.0,
+                      450.0,
                     ),
+                    child: poster(),
                   ),
                 ),
-              );
-            },
-          ),
-          info.when(
-            data: (data) {
-              final comic = data.comic;
-              final statusIcon = switch (comic.status.display) {
-                '已完結' => CupertinoIcons.checkmark_seal,
-                '連載中' => CupertinoIcons.clock,
-                _ => CupertinoIcons.info_circle,
-              };
-              return SliverLayoutBuilder(
-                builder: (context, constraints) {
-                  return SliverToBoxAdapter(
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(
-                        minHeight: constraints.viewportMainAxisExtent,
-                      ),
-                      child: PanePadding(
-                        top: 24,
-                        bottom: latestProgressState.when(
-                          data: (progress) => progress == null ? 32 : 120,
-                          loading: () => 32,
-                          error: (error, stackTrace) => 32,
+              ),
+            info.when(
+              data: (data) {
+                final comic = data.comic;
+                final statusIcon = switch (comic.status.display) {
+                  '已完結' => CupertinoIcons.checkmark_seal,
+                  '連載中' => CupertinoIcons.clock,
+                  _ => CupertinoIcons.info_circle,
+                };
+                return SliverToBoxAdapter(
+                  child: PanePadding(
+                    top: hasCoverColumn ? 8 : 24,
+                    bottom: 40 + MediaQuery.paddingOf(context).bottom,
+                    maxContentWidth: 780,
+                    child: Column(
+                      spacing: 8,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          comic.name,
+                          style: TextStyle(
+                            color: CupertinoColors.label.resolveFrom(context),
+                            fontSize: 32,
+                            fontWeight: FontWeight.w800,
+                            height: 1.16,
+                            letterSpacing: -.7,
+                          ),
                         ),
-                        child: Column(
+                        Text(
+                          comic.brief,
+                          style: TextStyle(
+                            color: CupertinoColors.secondaryLabel.resolveFrom(
+                              context,
+                            ),
+                            fontSize: 15,
+                            height: 1.55,
+                          ),
+                        ),
+                        Wrap(
                           spacing: 8,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              comic.name,
-                              style: TextStyle(
-                                color: CupertinoColors.label.resolveFrom(
-                                  context,
-                                ),
-                                fontSize: 32,
-                                fontWeight: FontWeight.w800,
-                                height: 1.16,
-                                letterSpacing: -.7,
-                              ),
-                            ),
-                            Text(
-                              comic.brief,
-                              style: TextStyle(
-                                color: CupertinoColors.secondaryLabel
-                                    .resolveFrom(context),
-                                fontSize: 15,
-                                height: 1.55,
-                              ),
-                            ),
-                            Wrap(
-                              spacing: 8,
-                              runSpacing: 8,
-                              children: comic.authors
-                                  .map(
-                                    (author) => GlassChip(
-                                      icon: const Icon(CupertinoIcons.person),
-                                      label: author.name,
-                                      onTap: () {
-                                        Navigator.of(context).push(
-                                          CupertinoPageRoute(
-                                            builder: (_) => ComicCatalogPage(
-                                              title: author.name,
-                                              author: author.pathWord,
-                                              showActions: false,
-                                            ),
-                                          ),
-                                        );
-                                      },
-                                    ),
-                                  )
-                                  .toList(),
-                            ),
-                            Wrap(
-                              spacing: 8,
-                              runSpacing: 8,
-                              children: [
-                                GlassChip(
-                                  icon: Icon(statusIcon),
-                                  label: comic.status.display,
-                                  onTap: () {},
-                                ),
-                                GlassChip(
-                                  icon: const Icon(CupertinoIcons.calendar),
-                                  label: comic.datetimeUpdated,
-                                  onTap: () {},
-                                ),
-                                GlassChip(
-                                  icon: const Icon(CupertinoIcons.globe),
-                                  label: comic.region.display,
-                                  onTap: () {},
-                                ),
-                              ],
-                            ),
-                            Wrap(
-                              spacing: 8,
-                              runSpacing: 8,
-                              children: comic.themes
-                                  .map(
-                                    (theme) => GlassChip(
-                                      icon: const Icon(CupertinoIcons.tag),
-                                      label: theme.name,
-                                      onTap: () {
-                                        Navigator.of(context).push(
-                                          CupertinoPageRoute(
-                                            builder: (_) => ComicCatalogPage(
-                                              title: theme.name,
-                                              theme: theme.pathWord,
-                                            ),
-                                          ),
-                                        );
-                                      },
-                                    ),
-                                  )
-                                  .toList(),
-                            ),
-                            Text(
-                              '篇章',
-                              style: TextStyle(
-                                color: CupertinoColors.label.resolveFrom(
-                                  context,
-                                ),
-                                fontSize: 20,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            GlassGroupedSection(
-                              margin: .zero,
-                              children: data.groups.values.map((group) {
-                                return GlassListTile(
-                                  subtitle: Text('${group.count}话'),
-                                  title: Text(group.name),
+                          runSpacing: 8,
+                          children: comic.authors
+                              .map(
+                                (author) => GlassChip(
+                                  icon: const Icon(CupertinoIcons.person),
+                                  label: author.name,
                                   onTap: () {
                                     Navigator.of(context).push(
                                       CupertinoPageRoute(
-                                        builder: (_) => ComicChapterListPage(
-                                          comicId: comicId,
-                                          hasStripTheme: hasStripTheme(
-                                            comic: comic,
-                                          ),
-                                          comicName: comic.name,
-                                          comicCover: comic.cover,
-                                          comicAuthor: comicAuthorNames(
-                                            authors: comic.authors,
-                                          ),
-                                          groupName: group.name,
-                                          groupPathWord: group.pathWord,
+                                        builder: (_) => ComicCatalogPage(
+                                          title: author.name,
+                                          author: author.pathWord,
+                                          showActions: false,
                                         ),
                                       ),
                                     );
                                   },
-                                  leading: const Icon(CupertinoIcons.book),
-                                  trailing: GlassListTile.chevron,
-                                );
-                              }).toList(),
-                            ),
+                                ),
+                              )
+                              .toList(),
+                        ),
+                        Wrap(
+                          spacing: 14,
+                          runSpacing: 8,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            for (final (icon, label) in [
+                              (statusIcon, comic.status.display),
+                              (CupertinoIcons.calendar, comic.datetimeUpdated),
+                              (CupertinoIcons.globe, comic.region.display),
+                            ])
+                              Text.rich(
+                                TextSpan(
+                                  children: [
+                                    WidgetSpan(
+                                      alignment: PlaceholderAlignment.middle,
+                                      child: Icon(icon, size: 14),
+                                    ),
+                                    TextSpan(text: ' $label'),
+                                  ],
+                                ),
+                                style: TextStyle(
+                                  color: CupertinoColors.secondaryLabel
+                                      .resolveFrom(context),
+                                  fontSize: 14,
+                                ),
+                              ),
                           ],
                         ),
-                      ),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: comic.themes
+                              .map(
+                                (theme) => GlassChip(
+                                  icon: const Icon(CupertinoIcons.tag),
+                                  label: theme.name,
+                                  onTap: () {
+                                    Navigator.of(context).push(
+                                      CupertinoPageRoute(
+                                        builder: (_) => ComicCatalogPage(
+                                          title: theme.name,
+                                          theme: theme.pathWord,
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                ),
+                              )
+                              .toList(),
+                        ),
+                        if (latestProgressState.value case final progress?)
+                          ContinueReadingButton(
+                            padding: EdgeInsets.zero,
+                            title: '继续上次阅读',
+                            subtitle:
+                                '${progress.groupName} · ${progress.chapterName} · 第 ${progress.pageIndex + 1} 页',
+                            onTap: () => Navigator.of(context).push<void>(
+                              CupertinoPageRoute<void>(
+                                builder: (_) => ChapterReaderPage(
+                                  comicId: comic.pathWord,
+                                  hasStripTheme: hasStripTheme(comic: comic),
+                                  comicName: comic.name,
+                                  comicCover: comic.cover,
+                                  comicAuthor: comicAuthorNames(
+                                    authors: comic.authors,
+                                  ),
+                                  groupName: progress.groupName,
+                                  groupPathWord: progress.groupPathWord,
+                                  chapterId: progress.chapterId,
+                                  chapterName: progress.chapterName,
+                                  initialPageIndex: progress.pageIndex,
+                                ),
+                              ),
+                            ),
+                          ),
+                        Text(
+                          '篇章',
+                          style: TextStyle(
+                            color: CupertinoColors.label.resolveFrom(context),
+                            fontSize: 20,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        GlassGroupedSection(
+                          margin: .zero,
+                          children: data.groups.values.map((group) {
+                            return GlassListTile(
+                              subtitle: Text('${group.count}话'),
+                              title: Text(group.name),
+                              onTap: () {
+                                Navigator.of(context).push(
+                                  CupertinoPageRoute(
+                                    builder: (_) => ComicChapterListPage(
+                                      comicId: comicId,
+                                      hasStripTheme: hasStripTheme(
+                                        comic: comic,
+                                      ),
+                                      comicName: comic.name,
+                                      comicCover: comic.cover,
+                                      comicAuthor: comicAuthorNames(
+                                        authors: comic.authors,
+                                      ),
+                                      groupName: group.name,
+                                      groupPathWord: group.pathWord,
+                                    ),
+                                  ),
+                                );
+                              },
+                              leading: const Icon(CupertinoIcons.book),
+                              trailing: GlassListTile.chevron,
+                            );
+                          }).toList(),
+                        ),
+                      ],
                     ),
-                  );
-                },
-              );
-            },
-            loading: () => const ContentStateSliver.loading(),
-            error: (error, stackTrace) => ContentStateSliver.error(
-              error: error,
-              onRetry: () => ref.invalidate(comicInfoProvider(comicId)),
+                  ),
+                );
+              },
+              loading: () => const ContentStateSliver.loading(),
+              error: (error, stackTrace) => ContentStateSliver.error(
+                error: error,
+                onRetry: () => ref.invalidate(comicInfoProvider(comicId)),
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
