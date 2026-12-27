@@ -188,7 +188,8 @@ jobs:
           : "${ANDROID_KEYSTORE_PASSWORD:?Missing Android keystore password}"
           : "${ANDROID_KEY_PASSWORD:?Missing Android key password}"
           : "${ANDROID_KEY_ALIAS:?Missing Android key alias}"
-          flutter build apk --release --no-pub --target-platform android-arm64 \
+          env ORG_GRADLE_PROJECT_force-version-code-ignoring-abi=true \
+            flutter build apk --release --no-pub --split-per-abi --target-platform android-arm64 \
             --build-name="$VERSION" --build-number="$BUILD_NUMBER" --dart-define=SENTRY_DSN="$SENTRY_DSN"
 
       - name: Verify Android release signature
@@ -200,7 +201,7 @@ jobs:
             -alias "$ANDROID_KEY_ALIAS" -storepass:env ANDROID_KEYSTORE_PASSWORD | sha256sum | cut -d ' ' -f 1)
           apksigner=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)
           : "${apksigner:?Android APK signature verifier unavailable}"
-          actual=$("$apksigner" verify --print-certs build/app/outputs/flutter-apk/app-release.apk \
+          actual=$("$apksigner" verify --print-certs build/app/outputs/flutter-apk/app-arm64-v8a-release.apk \
             | sed -n 's/^.*certificate SHA-256 digest: //p' | tr '[:upper:]' '[:lower:]' | sort -u)
           if [ "$actual" != "$expected" ]; then
             echo "APK does not match the configured release signing certificate" >&2
@@ -212,9 +213,12 @@ jobs:
         env:
           APK: ${{ needs.target.outputs.apk }}
         run: |
-          apk=build/app/outputs/flutter-apk/app-release.apk
+          apk=build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
           architectures=$(unzip -Z1 "$apk" | awk -F/ '/^lib\/[^/]+\/[^/]+\.so$/ {print $2}' | sort -u)
-          test "$architectures" = arm64-v8a
+          if [[ "$architectures" != arm64-v8a ]]; then
+            printf 'Expected arm64-v8a native libraries, found: %s\n' "$architectures" >&2
+            exit 1
+          fi
           mkdir -p dist
           cp "$apk" "dist/$APK"
 
