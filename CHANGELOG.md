@@ -72,4 +72,4 @@
 
 ## Changelog
 
-版本 PR 将根据 Conventional Commits 自动维护此文件。
+CalVer 版本的发布说明由 GitHub Release 根据合并的 PR 生成。
