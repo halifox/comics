@@ -1,17 +1,14 @@
 name: Build Android and iOS
 
 on:
+  push:
+    branches: [master]
+    tags: ['v*']
   workflow_dispatch:
     inputs:
       release_tag:
-        description: Existing release tag to build and upload assets for (leave empty for build only)
+        description: Existing CalVer Git tag to publish (leave empty for build only)
         required: false
-        type: string
-  workflow_call:
-    inputs:
-      release_tag:
-        description: Release tag to build and upload assets for
-        required: true
         type: string
 
 permissions:
@@ -22,34 +19,120 @@ defaults:
     shell: bash
 
 concurrency:
-  group: build-${{ inputs.release_tag || github.ref }}
+  group: build-${{ github.event_name == 'push' && github.ref_name || inputs.release_tag || github.ref }}
   cancel-in-progress: false
 
 jobs:
+  master-ci:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    uses: ./.github/workflows/ci.yml
+    with:
+      checkout_ref: ${{ github.sha }}
+
+  allocate-tag:
+    name: Allocate CalVer tag
+    needs: master-ci
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      release_tag: ${{ steps.tag.outputs.release_tag }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Reuse or create release tag
+        id: tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          calver='^v[1-9][0-9]{3}\.([1-9]|1[0-2])\.(0|[1-9][0-9]{0,3})$'
+          existing=$(git tag --points-at "$GITHUB_SHA" --sort=-version:refname)
+          while IFS= read -r tag; do
+            if [[ "$tag" =~ $calver ]]; then
+              echo "release_tag=$tag" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          done <<< "$existing"
+
+          read -r year month <<< "$(date -u '+%Y %m')"
+          prefix="v$year.$((10#$month))."
+          patch=0
+          tags=$(git tag --list "$prefix*")
+          while IFS= read -r tag; do
+            suffix=${tag#"$prefix"}
+            if [[ "$suffix" =~ ^(0|[1-9][0-9]{0,3})$ ]] && (( suffix >= patch )); then
+              patch=$((suffix + 1))
+            fi
+          done <<< "$tags"
+          if (( patch > 9999 )); then
+            echo "No CalVer patches available for $year.$((10#$month))." >&2
+            exit 1
+          fi
+          tag="$prefix$patch"
+          gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" \
+            -f ref="refs/tags/$tag" -f sha="$GITHUB_SHA" --silent
+          echo "release_tag=$tag" >> "$GITHUB_OUTPUT"
+
   target:
     name: Resolve build target
+    needs: allocate-tag
+    if: >-
+      !cancelled() && (needs.allocate-tag.result == 'success' || needs.allocate-tag.result == 'skipped')
     runs-on: ubuntu-latest
     outputs:
       checkout_ref: ${{ steps.target.outputs.checkout_ref }}
-      asset_version: ${{ steps.target.outputs.asset_version }}
+      release_tag: ${{ steps.ref.outputs.release_tag }}
+      version: ${{ steps.target.outputs.version }}
+      build_number: ${{ steps.target.outputs.build_number }}
+      apk: ${{ steps.target.outputs.apk }}
+      ipa: ${{ steps.target.outputs.ipa }}
     steps:
-      - id: target
+      - name: Validate release tag and select ref
+        id: ref
         env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ inputs.release_tag }}
+          RELEASE_TAG: ${{ needs.allocate-tag.outputs.release_tag || (github.event_name == 'push' && github.ref_type == 'tag' && github.ref_name) || inputs.release_tag }}
         run: |
-          if [[ -z "$RELEASE_TAG" ]]; then
-            echo "checkout_ref=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
-            echo "asset_version=build-${GITHUB_SHA:0:12}" >> "$GITHUB_OUTPUT"
-            exit 0
+          ref=$GITHUB_SHA
+          if [[ -n "$RELEASE_TAG" ]]; then
+            if [[ ! "$RELEASE_TAG" =~ ^v[1-9][0-9]{3}\.([1-9]|1[0-2])\.(0|[1-9][0-9]{0,3})$ ]]; then
+              echo "Expected vYYYY.M.PATCH with an unpadded month and patch (0–9999)." >&2
+              exit 1
+            fi
+            if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+              ref="refs/tags/$RELEASE_TAG"
+            fi
           fi
-          if [[ "$GITHUB_REF" != refs/heads/master || ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "Publishing requires a vMAJOR.MINOR.PATCH release tag and a run from master." >&2
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+          echo "release_tag=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ steps.ref.outputs.ref }}
+          persist-credentials: false
+
+      - name: Resolve version, build number, and asset names
+        id: target
+        env:
+          RELEASE_TAG: ${{ steps.ref.outputs.release_tag }}
+        run: |
+          version=${RELEASE_TAG#v}
+          if [[ -z "$version" ]]; then
+            version=$(awk '/^version: / {split($2, parts, "+"); print parts[1]}' pubspec.yaml)
+          fi
+          if [[ ! "$version" =~ ^([1-9][0-9]{3})\.([1-9]|1[0-2])\.(0|[1-9][0-9]{0,3})$ ]]; then
+            echo "Expected CalVer YYYY.M.PATCH with patch between 0 and 9999." >&2
             exit 1
           fi
-          gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" > /dev/null
-          echo "checkout_ref=refs/tags/$RELEASE_TAG" >> "$GITHUB_OUTPUT"
-          echo "asset_version=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
+          # Reserve 10,000 build numbers per month. Legacy releases used 2 through 5.
+          build_number=$((6 + ((BASH_REMATCH[1] - 1000) * 12 + BASH_REMATCH[2] - 1) * 10000 + BASH_REMATCH[3]))
+          echo "checkout_ref=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "build_number=$build_number" >> "$GITHUB_OUTPUT"
+          echo "apk=Comics-android-arm64-$version.apk" >> "$GITHUB_OUTPUT"
+          echo "ipa=Comics-ios-arm64-unsigned-$version.ipa" >> "$GITHUB_OUTPUT"
 
   android:
     name: Build Android arm64 APK
@@ -94,6 +177,8 @@ jobs:
 
       - name: Build APK
         env:
+          VERSION: ${{ needs.target.outputs.version }}
+          BUILD_NUMBER: ${{ needs.target.outputs.build_number }}
           SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
           ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/android-release.jks
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -103,7 +188,8 @@ jobs:
           : "${ANDROID_KEYSTORE_PASSWORD:?Missing Android keystore password}"
           : "${ANDROID_KEY_PASSWORD:?Missing Android key password}"
           : "${ANDROID_KEY_ALIAS:?Missing Android key alias}"
-          flutter build apk --release --no-pub --target-platform android-arm64 --dart-define=SENTRY_DSN="$SENTRY_DSN"
+          flutter build apk --release --no-pub --target-platform android-arm64 \
+            --build-name="$VERSION" --build-number="$BUILD_NUMBER" --dart-define=SENTRY_DSN="$SENTRY_DSN"
 
       - name: Verify Android release signature
         env:
@@ -124,13 +210,13 @@ jobs:
 
       - name: Verify APK architecture and stage asset
         env:
-          ASSET_VERSION: ${{ needs.target.outputs.asset_version }}
+          APK: ${{ needs.target.outputs.apk }}
         run: |
           apk=build/app/outputs/flutter-apk/app-release.apk
           architectures=$(unzip -Z1 "$apk" | awk -F/ '/^lib\/[^/]+\/[^/]+\.so$/ {print $2}' | sort -u)
           test "$architectures" = arm64-v8a
           mkdir -p dist
-          cp "$apk" "dist/Comics-$ASSET_VERSION-arm64.apk"
+          cp "$apk" "dist/$APK"
 
       - name: Remove Android signing files
         if: always()
@@ -141,7 +227,7 @@ jobs:
         with:
           name: comics-android-arm64
           retention-days: 7
-          path: dist/Comics-*-arm64.apk
+          path: dist/${{ needs.target.outputs.apk }}
           if-no-files-found: error
 
   ios:
@@ -166,33 +252,54 @@ jobs:
 
       - name: Build iOS app without code signing
         env:
+          VERSION: ${{ needs.target.outputs.version }}
+          BUILD_NUMBER: ${{ needs.target.outputs.build_number }}
           SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
-        run: flutter build ios --release --no-pub --no-codesign --dart-define=SENTRY_DSN="$SENTRY_DSN"
+        run: |
+          flutter build ios --release --no-pub --no-codesign \
+            --build-name="$VERSION" --build-number="$BUILD_NUMBER" --dart-define=SENTRY_DSN="$SENTRY_DSN"
 
       - name: Package unsigned IPA
         working-directory: build/ios/iphoneos
         env:
-          ASSET_VERSION: ${{ needs.target.outputs.asset_version }}
+          IPA: ${{ needs.target.outputs.ipa }}
         run: |
           executable=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' Runner.app/Info.plist)
           test "$(xcrun lipo -archs "Runner.app/$executable")" = arm64
+          if codesign -d "Runner.app" >/dev/null 2>&1; then
+            echo "Expected an unsigned iOS app." >&2
+            exit 1
+          fi
           mkdir Payload
           mv Runner.app Payload/
-          /usr/bin/zip -qry "Comics-$ASSET_VERSION-arm64.ipa" Payload
-          unzip -tq "Comics-$ASSET_VERSION-arm64.ipa"
+          /usr/bin/zip -qry "$IPA" Payload
+          unzip -tq "$IPA"
 
       - name: Upload unsigned IPA
         uses: actions/upload-artifact@v7
         with:
           name: comics-ios-unsigned
           retention-days: 7
-          path: build/ios/iphoneos/Comics-*-arm64.ipa
+          path: build/ios/iphoneos/${{ needs.target.outputs.ipa }}
           if-no-files-found: error
+
+  ci:
+    needs: target
+    if: needs.target.outputs.release_tag != '' && (github.event_name == 'workflow_dispatch' || github.ref_type == 'tag')
+    uses: ./.github/workflows/ci.yml
+    with:
+      checkout_ref: ${{ needs.target.outputs.checkout_ref }}
 
   release:
     name: Publish GitHub Release
-    if: inputs.release_tag != ''
+    if: >-
+      !cancelled() && needs.target.outputs.release_tag != '' &&
+      needs.android.result == 'success' && needs.ios.result == 'success' &&
+      (needs.ci.result == 'success' || needs.allocate-tag.result == 'success')
     needs:
+      - allocate-tag
+      - target
+      - ci
       - android
       - ios
     runs-on: ubuntu-latest
@@ -211,12 +318,28 @@ jobs:
           name: comics-ios-unsigned
           path: release
 
-      - name: Upload assets to the existing GitHub Release
+      - name: Verify and publish release assets
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ inputs.release_tag }}
+          RELEASE_TAG: ${{ needs.target.outputs.release_tag }}
+          APK: ${{ needs.target.outputs.apk }}
+          IPA: ${{ needs.target.outputs.ipa }}
         run: |
-          gh release upload "$RELEASE_TAG" \
-            "release/Comics-$RELEASE_TAG-arm64.apk" \
-            "release/Comics-$RELEASE_TAG-arm64.ipa" \
-            --clobber --repo "$GITHUB_REPOSITORY"
+          assets=("release/$APK" "release/$IPA")
+          for asset in "${assets[@]}"; do
+            if [[ ! -f "$asset" || ! -s "$asset" ]]; then
+              echo "Missing or empty release asset: $asset" >&2
+              exit 1
+            fi
+          done
+          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null; then
+            gh release upload "$RELEASE_TAG" "${assets[@]}" --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$RELEASE_TAG" "${assets[@]}" --verify-tag --generate-notes --repo "$GITHUB_REPOSITORY"
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$RELEASE_TAG" \
+            | jq -e --arg apk "$APK" --arg ipa "$IPA" '
+                (.assets | length) == 2 and
+                ([.assets[] | select((.digest // "") | test("^sha256:[0-9a-f]{64}$")) | .name]
+                 | sort == ([$apk, $ipa] | sort))
+              '
